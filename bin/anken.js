@@ -204,31 +204,32 @@ function setup() {
       const tmp = `${work}/${tries}.json`;
       const next = JSON.stringify(Object.assign(basis, wanted), null, 2) + '\n';
       if (!$(next).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null)) break;
-      const mode = fm.attributesOfItemAtPathError(backup || file, null);
+      const mode = fm.attributesOfItemAtPathError(file, null);
       if (!mode.isNil()) $.chmod(tmp, ObjC.unwrap(mode.objectForKey($.NSFilePosixPermissions)));
-      if ($.renamex_np(tmp, file, expect === null ? RENAME_EXCL : RENAME_SWAP) !== 0) {
-        fm.removeItemAtPathError(tmp, null);
-        ({ text: expect, settings: basis } = readSettings(file));
-        continue;
+      if ($.renamex_np(tmp, file, expect === null ? RENAME_EXCL : RENAME_SWAP) === 0 && expect !== null && readText(tmp) !== expect) {
+        backup = putBack(tmp, file, next);
+        if (backup) break;
       }
-      if (backup) fm.removeItemAtPathError(backup, null);
-      backup = null;
-      if (expect === null || readText(tmp) === expect) {
-        fm.removeItemAtPathError(tmp, null);
-        ({ text: expect, settings: basis } = readSettings(file));
-        if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(true);
-        continue;
-      }
-      backup = tmp;
-      basis = parseSettings(readText(tmp));
-      expect = next;
+      fm.removeItemAtPathError(tmp, null);
+      ({ text: expect, settings: basis } = readSettings(file));
+      if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(true);
     }
-  } catch (e) {
-    if (!backup) throw e;
   } finally {
     if (!backup) fm.removeItemAtPathError(work, null);
   }
   throw new Error(REASONS.settingsBusy(CONFIG.settings, backup));
+}
+
+function putBack(tmp, file, ours) {
+  let live = ours;
+  let out = readText(tmp);
+  for (let n = 0; n < 6; n++) {
+    if ($.renamex_np(tmp, file, RENAME_SWAP) !== 0) return tmp;
+    const back = readText(tmp);
+    if (back === live) return null;
+    [live, out] = [out, back];
+  }
+  return tmp;
 }
 
 function readSettings(file) {
