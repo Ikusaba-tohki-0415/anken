@@ -170,6 +170,25 @@ wait $p1; c1=$?; wait $p2; c2=$?
 [[ $(videos) == 請求書.mov ]] && ok "動画: $(videos)" || ng "動画: $(videos)"
 [[ -z $(leftovers) && $(recorders) == 0 ]] && ok 'raw も recording.json もロックも残らない' || ng "残っている: $(leftovers) 録画 $(recorders)"
 
+setup busy '保存している間に別のセッションが start しても、新しい録画は始めない'
+print -r -- '{"anken":"ガイド"}' > $state/sessions/s2.json
+anken record-start 請求書 >/dev/null
+sleep 2
+sid=s1 anken record-stop > $tmp/o1 & stop=$!
+av=
+for i in {1..400}; do av=$(pgrep -f "^/usr/bin/avconvert .*$state/recording-") && kill -STOP $av && break; av=; sleep 0.01; done
+if [[ -n $av ]]; then
+  out=$(sid=s2 anken record-start 次); code=$?
+  (( code == 0 )) && [[ $out == *始めたり止めたり* ]] && ok "待つように返す: $out" || ng "start: $code $out"
+  [[ $(recorders) == 0 ]] && ok '新しい録画のプロセスはない' || ng "録画のプロセスが $(recorders) 個"
+  kill -CONT $av
+else
+  ng 'avconvert を止められなかった'
+fi
+wait $stop
+[[ $(videos) == 請求書.mov ]] && ok "動画: $(videos)" || ng "動画: $(videos)"
+[[ -z $(leftovers) && $(recorders) == 0 ]] && ok 'raw も recording.json もロックも残らない' || ng "残っている: $(leftovers) 録画 $(recorders)"
+
 setup foreign 'recording.json の pid が別の録画を指していたら、その録画は止めない'
 anken record-start 請求書 >/dev/null
 sleep 1

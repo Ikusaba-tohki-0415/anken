@@ -77,7 +77,7 @@ const REASONS = {
   noSuchAnken: name => `「${name}」という案件はありません。`,
   noScreenAccess: '画面収録の許可がありません。システム設定の「プライバシーとセキュリティ」>「画面収録」で Claude を許可してから、Claude を開き直してください。',
   recordFailed: '録画を始められませんでした。画面収録の許可を確かめてください。',
-  stopping: '別のところで録画を止めて、動画を保存しているところです。終わるまで少し待ってください。',
+  recordBusy: '別のところで録画を始めたり止めたりしているところです。終わるまで少し待ってから、もう一度試してください。',
   stillSaving: '録画の保存が終わりません。少し待ってから、もう一度止めてください。',
   convertFailed: detail => `動画にできませんでした。もう一度止めると、やり直します。（${detail}）`,
   noRaw: '録画のファイルが見つかりませんでした。録画は残っていません。',
@@ -191,10 +191,13 @@ function recordStart(name) {
   if (!screenAccess()) throw new Error(REASONS.noScreenAccess);
   const state = readState(env('CLAUDE_CODE_SESSION_ID'));
   if (!state || !state.anken) throw new Error(REASONS.noAnken);
+  return locked(() => startRecording(state, name));
+}
+
+function startRecording(state, name) {
   const rec = readRecording();
   if (rec && recording(rec.pid, rec.raw)) return { out: `「${rec.name}」を録画中です。新しい録画は始めていません。` };
-  const saved = rec ? recordStop().out + '\n' : '';
-  makeDir(CONFIG.state);
+  const saved = rec ? stopRecording().out + '\n' : '';
   const raw = `${CONFIG.state}/recording-${Date.now()}.mov`;
   const args = [WATCHDOG, CONFIG.recordLimitSec, RECORDER, '-v', ...CONFIG.recordArea, '-k', '-C', '-x', raw];
   const [pid, watchdogPid] = exec('/bin/zsh', '-c', LAUNCH, 'anken', ...args).out.split(' ').map(Number);
@@ -209,11 +212,15 @@ function recordStart(name) {
 }
 
 function recordStop() {
+  return locked(stopRecording);
+}
+
+function locked(work) {
   makeDir(CONFIG.state);
-  const lock = `${CONFIG.state}/stopping.lock`;
-  if (!takeLock(lock)) return { out: REASONS.stopping };
+  const lock = `${CONFIG.state}/record.lock`;
+  if (!takeLock(lock)) return { out: REASONS.recordBusy };
   try {
-    return stopRecording();
+    return work();
   } finally {
     removeFile(lock);
   }
