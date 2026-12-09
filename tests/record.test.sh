@@ -138,6 +138,14 @@ out=$(sid=s2 anken record-stop)
 [[ $out == *作業動画/請求書.mov ]] && ok "s2 の stop: $out" || ng "s2 の stop: $out"
 [[ ! -e $state/sessions/s2.json ]] && ok 's2 の状態ファイルは作られない' || ng "s2 の状態ファイル: $(<$state/sessions/s2.json)"
 
+setup readonly 'record.lock が読み取り専用でも、stop は録画を止めて保存する'
+anken record-start 請求書 >/dev/null; sleep 2
+chmod 444 $state/record.lock
+out=$(anken record-stop)
+[[ $out == *作業動画/請求書.mov ]] && ok "stop: $out" || ng "stop: $out"
+[[ $(recorders) == 0 ]] && ok '録画のプロセスは残っていない' || ng "録画のプロセスが $(recorders) 個"
+chmod 644 $state/record.lock
+
 setup denied '許可の確認が false を返すと、start は失敗し、recording.json ができない' '{"screenAccess": false}'
 out=$(anken record-start 請求書); code=$?
 [[ $code == 1 && $out == *画面収録の許可がありません* ]] && ok "失敗: $out" || ng "start: $code $out"

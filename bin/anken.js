@@ -222,9 +222,10 @@ function locked(work) {
   makeDir(CONFIG.state);
   const lock = `${CONFIG.state}/record.lock`;
   if (!exists(lock)) $.NSData.data.writeToFileAtomically(lock, false);
-  const handle = $.NSFileHandle.fileHandleForUpdatingAtPath(lock);
+  const handle = $.NSFileHandle.fileHandleForReadingAtPath(lock);
+  if (handle.isNil()) throw new Error('ロックのファイルを開けません: ' + lock);
   ObjC.bindFunction('flock', ['int', ['int', 'int']]);
-  if (handle.isNil() || $.flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) !== 0) return { out: REASONS.recordBusy };
+  if ($.flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) !== 0) return { out: REASONS.recordBusy };
   try {
     return work();
   } finally {
