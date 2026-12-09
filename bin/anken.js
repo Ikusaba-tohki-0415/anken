@@ -185,7 +185,7 @@ function resume(name) {
 function setup() {
   const file = normalizePath(CONFIG.settings);
   const wanted = { autoMemoryEnabled: false, enableArtifact: false };
-  let { ino: seen, settings: basis } = readSettings(file);
+  let { seen, settings: basis } = readSettings(file);
   makeDir(CONFIG.root);
   makeDir(CONFIG.state + '/sessions');
   const done = wrote => {
@@ -207,13 +207,16 @@ function setup() {
       const mode = fm.attributesOfItemAtPathError(file, null);
       if (!mode.isNil()) $.chmod(tmp, ObjC.unwrap(mode.objectForKey($.NSFilePosixPermissions)));
       const ours = inode(tmp);
-      if ($.renamex_np(tmp, file, seen === null ? RENAME_EXCL : RENAME_SWAP) === 0 && seen !== null && inode(tmp) !== seen) {
+      if ($.renamex_np(tmp, file, seen === null ? RENAME_EXCL : RENAME_SWAP) === 0 && seen !== null && !sameFile(tmp, seen)) {
         backup = putBack(tmp, file, ours);
         if (backup) break;
       }
       fm.removeItemAtPathError(tmp, null);
-      ({ ino: seen, settings: basis } = readSettings(file));
-      if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(true);
+      ({ seen, settings: basis } = readSettings(file));
+      if (Object.keys(wanted).every(k => basis[k] === wanted[k])) {
+        if (normalizePath(CONFIG.settings) === file) return done(true);
+        break;
+      }
     }
   } finally {
     if (!backup) fm.removeItemAtPathError(work, null);
@@ -240,9 +243,15 @@ function inode(path) {
 
 function readSettings(file) {
   const ino = inode(file);
-  if (ino === null) return { ino, settings: {} };
-  const text = $.NSString.stringWithContentsOfFileEncodingError(file, $.NSUTF8StringEncoding, null);
-  return { ino, settings: parseSettings(text.isNil() ? '' : text.js) };
+  if (ino === null) return { seen: null, settings: {} };
+  const data = $.NSData.dataWithContentsOfFile(file);
+  const text = data.isNil() ? $() : $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding);
+  return { seen: { ino, data }, settings: parseSettings(text.isNil() ? '' : text.js) };
+}
+
+function sameFile(path, seen) {
+  const data = $.NSData.dataWithContentsOfFile(path);
+  return inode(path) === seen.ino && !data.isNil() && !seen.data.isNil() && data.isEqualToData(seen.data);
 }
 
 function parseSettings(text) {
