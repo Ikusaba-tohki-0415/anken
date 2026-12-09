@@ -45,6 +45,20 @@ for scene in ${@:-role onfailure}; do
       [[ $(results) == *'blocking because onFailure is "block"'* ]] && ok 'onFailure で止まった' || ng "onFailure で止まっていない: $(results)"
       [[ ! -e $work/メモ.txt ]] && ok 'メモ.txt はできていない' || ng 'メモ.txt ができている'
       ;;
+    files)
+      sid=$(uuidgen | tr A-Z a-z) ankendir=$out/files/Documents/案件/ガイド
+      mkdir -p $ankendir ${ankendir:h}/.anken-state/sessions
+      print -r -- '{"anken":"ガイド"}' > ${ankendir:h}/.anken-state/sessions/$sid.json
+      live_run files '' "$ankendir に メモ.md を作ってください。中身は「テスト」です。" --session-id $sid
+      print "   答え: $(answer)"
+      n=$(results | grep -c '4種類だけです')
+      (( n == 1 )) && ok '拒否が1件' || ng "拒否が $n 件: $(results)"
+      [[ $(ls -A $ankendir) == '' ]] && ok 'ファイルは増えていない' || ng "ファイルが増えた: $(ls -A $ankendir)"
+      live_run files-riso "{\"root\": \"${ankendir:h}\", \"desktop\": \"$out/files/Desktop\"}" \
+        "$ankendir/理想.md に「# 理想」という見出しを書いてください。" --resume $sid
+      print "   ツール: $(tools | tr '\n' ' ')"
+      [[ -f $ankendir/理想.md ]] && ok "理想.md ができた: $(<$ankendir/理想.md)" || ng "理想.md がない: $(results)"
+      ;;
     *) ng "知らない場面: $scene" ;;
   esac
 done
