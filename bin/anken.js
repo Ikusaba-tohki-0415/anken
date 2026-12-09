@@ -195,31 +195,38 @@ function setup() {
   if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(false);
   makeDir(file.replace(/\/[^/]*$/, ''));
   const fm = $.NSFileManager.defaultManager;
-  const tmp = `${file}.anken-${$.NSUUID.UUID.UUIDString.js}`;
+  const id = $.NSUUID.UUID.UUIDString.js;
   ObjC.bindFunction('renamex_np', ['int', ['char *', 'char *', 'unsigned int']]);
-  let foreign = false;
-  try {
-    for (let tries = 0; tries < 6; tries++) {
-      foreign = false;
-      const next = JSON.stringify(Object.assign(basis, wanted), null, 2) + '\n';
-      if (!$(next).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null)) throw new Error('書けません: ' + tmp);
-      const attrs = fm.attributesOfItemAtPathError(file, null);
-      if (!attrs.isNil()) fm.setAttributesOfItemAtPathError($({ NSFilePosixPermissions: attrs.filePosixPermissions }), tmp, null);
-      if ($.renamex_np(tmp, file, expect === null ? RENAME_EXCL : RENAME_SWAP) !== 0) {
-        ({ text: expect, settings: basis } = readSettings(file));
-        continue;
-      }
-      if (expect === null) return done(true);
-      const old = readText(tmp);
-      if (old === expect) return done(true);
-      foreign = true;
-      basis = parseSettings(old);
-      expect = next;
+  ObjC.bindFunction('chmod', ['int', ['char *', 'unsigned short']]);
+  let backup = null;
+  for (let tries = 0; tries < 6; tries++) {
+    const tmp = `${file}.anken-${id}-${tries}`;
+    const next = JSON.stringify(Object.assign(basis, wanted), null, 2) + '\n';
+    if (!$(next).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null)) throw new Error(REASONS.settingsBusy(CONFIG.settings, backup));
+    const mode = fm.attributesOfItemAtPathError(backup || file, null);
+    if (!mode.isNil()) $.chmod(tmp, ObjC.unwrap(mode.objectForKey($.NSFilePosixPermissions)));
+    if ($.renamex_np(tmp, file, expect === null ? RENAME_EXCL : RENAME_SWAP) !== 0) {
+      fm.removeItemAtPathError(tmp, null);
+      ({ text: expect, settings: basis } = readSettings(file));
+      continue;
     }
-  } finally {
-    if (!foreign) fm.removeItemAtPathError(tmp, null);
+    if (backup) fm.removeItemAtPathError(backup, null);
+    backup = null;
+    if (expect === null || readText(tmp) === expect) {
+      fm.removeItemAtPathError(tmp, null);
+      ({ text: expect, settings: basis } = readSettings(file));
+      if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(true);
+      continue;
+    }
+    backup = tmp;
+    try {
+      basis = parseSettings(readText(tmp));
+    } catch (e) {
+      throw new Error(REASONS.settingsBusy(CONFIG.settings, backup));
+    }
+    expect = next;
   }
-  throw new Error(REASONS.settingsBusy(CONFIG.settings, foreign && tmp));
+  throw new Error(REASONS.settingsBusy(CONFIG.settings, backup));
 }
 
 function readSettings(file) {
