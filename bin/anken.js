@@ -48,6 +48,7 @@ const REASONS = {
   noAnken: 'まだ案件が選ばれていません。/はじめる か /つづき で案件を選んでください。',
   otherAnken: '案件の作業中は、ほかの案件のファイルは読めません。',
   protected: '案件の置き場所とプラグインのフォルダには、ここからは書けません。案件の文書は /はじめる か /つづき を使ってから書いてください。',
+  unclearPath: 'このパスは、リンクや「..」のせいで行き先がはっきりしないため止めました。「..」を使わないフルパスで指定してください。',
 };
 
 const HOOKS = {
@@ -75,6 +76,7 @@ function deny(reason) {
 function judge({ session_id, tool_name, tool_input, cwd }) {
   if (TOOLS[tool_name] !== 'path') return null;
   const path = normalizePath(tool_input.file_path || tool_input.notebook_path, cwd);
+  if (!path) return deny(REASONS.unclearPath);
   const state = readState(session_id);
   const root = normalizePath(CONFIG.root);
   const dir = state && state.anken && normalizePath(CONFIG.root + '/' + state.anken);
@@ -106,11 +108,31 @@ function readState(sessionId) {
 }
 
 function normalizePath(path, cwd) {
-  const parts = [];
   const abs = path.replace(/^~(?=\/|$)/, HOME);
-  for (const c of (abs.startsWith('/') ? abs : cwd + '/' + abs).split('/')) {
-    if (c === '..') parts.pop();
-    else if (c && c !== '.') parts.push(c);
+  const parts = (abs.startsWith('/') ? abs : cwd + '/' + abs).split('/');
+  const physical = resolve(parts);
+  return physical === resolve(fold(parts)) ? physical : null;
+}
+
+function fold(parts) {
+  const out = [];
+  for (const c of parts) c === '..' ? out.pop() : out.push(c);
+  return out;
+}
+
+function resolve(comps) {
+  const todo = comps.filter(c => c && c !== '.');
+  const parts = [];
+  for (let hops = 0; todo.length;) {
+    const c = todo.shift();
+    if (c === '..') { parts.pop(); continue; }
+    parts.push(c);
+    const link = $.NSFileManager.defaultManager.destinationOfSymbolicLinkAtPathError('/' + parts.join('/'), null);
+    if (link.isNil()) continue;
+    if (++hops > 32) return null;
+    parts.pop();
+    if (link.js.startsWith('/')) parts.length = 0;
+    todo.unshift(...link.js.split('/').filter(c => c && c !== '.'));
   }
   const rest = [];
   while (parts.length && !exists('/' + parts.join('/'))) rest.unshift(parts.pop());

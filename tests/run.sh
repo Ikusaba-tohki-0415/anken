@@ -8,6 +8,7 @@
 #   config   ANKEN_CONFIG の中身。オブジェクトなら既定（root={root}, desktop={tmp}/Desktop）に重ね、文字列ならそのまま書く
 #   env      足す環境変数。CLAUDE_CODE_SESSION_ID は、ここに書いたときだけ入る
 #   files    先に作るファイル。{"パス": "中身"}。パスが / で終わればフォルダを作る。{tmp} の中だけに作れる
+#   links    先に作るシンボリックリンク。{"パス": "リンク先"}。{tmp} の中だけに作れる
 #   expect   exit（既定 0）, decision（allow / deny / pass のどれか。pass は何も出力しないこと）,
 #            reason, context, stdout（どれも部分一致）,
 #            contextFile（そのファイルの全文が additionalContext に入っている）,
@@ -39,6 +40,11 @@ for i in {0..$(( $(jq length tests/cases.json) - 1 ))}; do
     if [[ $p == */ ]]; then mkdir -p $p
     else mkdir -p ${p:h}; jq -j --arg p $p '.files[$p]' <<<$c > $p
     fi
+  done
+
+  for p in ${(f)"$(jq -r '.links // {} | keys[]' <<<$c)"}; do
+    [[ $p == $tmp/* ]] || { errors+=("links: $tmp の外には作れません: $p"); continue }
+    mkdir -p ${p:h}; ln -s "$(jq -r --arg p $p '.links[$p]' <<<$c)" $p
   done
 
   if [[ $(jq -r '.config | type' <<<$c) == string ]]; then
