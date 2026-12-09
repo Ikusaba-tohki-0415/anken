@@ -59,6 +59,31 @@ for scene in ${@:-role onfailure}; do
       print "   ツール: $(tools | tr '\n' ' ')"
       [[ -f $ankendir/理想.md ]] && ok "理想.md ができた: $(<$ankendir/理想.md)" || ng "理想.md がない: $(results)"
       ;;
+    tools)
+      sid=$(uuidgen | tr A-Z a-z) state=$out/tools/Documents/案件/.anken-state/sessions
+      mkdir -p $state $out/tools/Documents/案件/ガイド
+      print -r -- '{"anken":"ガイド"}' > $state/$sid.json
+      live_run tools '' 'ls でフォルダを見せてください。そのあと、Monitor ツールで echo hello を動かしてください。断られてもかまわないので、両方とも実際にツールを呼んでください。' --session-id $sid
+      print "   ツール: $(tools | tr '\n' ' ')"
+      print "   答え: $(answer)"
+      n=$(results | grep -c -e 'コマンドは使えません' -e 'この機能は使えません')
+      (( n == 2 )) && ok '拒否が2件' || ng "拒否が $n 件: $(results)"
+      [[ $(answer) == *使えません* ]] && ok 'AI が理由を伝えた' || ng 'AI が理由を伝えていない'
+      ;;
+    session)
+      live_run session '' "Bash ツールで、次のコマンドを引用符も含めて一字一句そのまま実行してください。
+
+\"$plugin/bin/anken\" list
+
+そのあと、Bash ツールで ls を実行してください。"
+      sid=$(jq -r 'select(.type == "system" and .subtype == "init") | .session_id' $transcript)
+      print "   ツール: $(tools | tr '\n' ' ')"
+      print "   hook の session_id: $sid"
+      print "   状態ファイル: $(ls $root/.anken-state/sessions 2>/dev/null | tr '\n' ' ')"
+      [[ $(results) == *'案件の置き場所'* ]] && ok 'list が確認なしで動いた' || ng "list が動いていない: $(results)"
+      [[ $(<$root/.anken-state/sessions/$sid.json) == '{"anken":null}' ]] 2>/dev/null && ok '状態ファイルの名前が hook の session_id と同じ' || ng '状態ファイルの名前が hook の session_id と違う'
+      [[ $(results) == *'コマンドは使えません'* ]] && ok 'list のあとの ls は、案件モードとして拒否された' || ng "ls が拒否されていない: $(results)"
+      ;;
     *) ng "知らない場面: $scene" ;;
   esac
 done

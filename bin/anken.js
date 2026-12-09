@@ -1,4 +1,5 @@
 ObjC.import('Foundation');
+ObjC.import('stdlib');
 
 const HOME = $.NSHomeDirectory().js;
 const PLUGIN = ObjC.unwrap($.NSProcessInfo.processInfo.arguments.objectAtIndex(3)).replace(/\/bin\/anken\.js$/, '');
@@ -33,9 +34,25 @@ const TOOLS = {
   Edit: 'path',
   MultiEdit: 'path',
   NotebookEdit: 'path',
+  Bash: 'bash',
+  Skill: 'allow',
+  ToolSearch: 'allow',
+  WebSearch: 'allow',
+  WebFetch: 'allow',
+  AskUserQuestion: 'allow',
+  TodoWrite: 'allow',
+  TaskCreate: 'allow',
+  TaskGet: 'allow',
+  TaskList: 'allow',
+  TaskUpdate: 'allow',
+  'mcp__*': 'pass',
 };
 
-const VERBS = {};
+const VERBS = {
+  list: { run: list },
+  start: { name: true, run: start },
+  resume: { name: true, run: resume },
+};
 
 const REASONS = {
   crash: '安全の確認でエラーが起きたため、この操作を止めました。もう一度試しても止まる場合は、管理者に伝えてください。',
@@ -49,6 +66,13 @@ const REASONS = {
   otherAnken: '案件の作業中は、ほかの案件のファイルは読めません。',
   protected: '案件の置き場所とプラグインのフォルダには、ここからは書けません。案件の文書は /はじめる か /つづき を使ってから書いてください。',
   unclearPath: 'このパスは、リンクや「..」のせいで行き先がはっきりしないため止めました。「..」を使わないフルパスで指定してください。',
+  tool: '案件の作業中は、この機能は使えません。ほかの使える機能で続けてください。',
+  bash: '案件の作業中は、コマンドは使えません。案件の操作は /はじめる か /つづき から行ってください。',
+  badName: '案件の名前は1〜40文字にしてください。先頭の「.」と、記号（/ \\ " \' $ ` ; & |）や改行は使えません。',
+  noSession: 'このアプリでは使えません。Claude Code の中から使ってください。',
+  noVerb: verb => `この操作はありません: ${verb}`,
+  exists: name => `「${name}」という名前のものが、もう置き場所にあります。別の名前にするか、/つづき で開いてください。`,
+  noSuchAnken: name => `「${name}」という案件はありません。`,
 };
 
 const HOOKS = {
@@ -74,12 +98,31 @@ function deny(reason) {
 }
 
 function judge({ session_id, tool_name, tool_input, cwd }) {
-  if (TOOLS[tool_name] !== 'path') return null;
-  const paths = targets(tool_input.file_path || tool_input.notebook_path, cwd);
-  if (!paths) return deny(REASONS.unclearPath);
   const state = readState(session_id);
-  const verdicts = paths.map(path => judgePath(tool_name, path, state));
-  return verdicts.find(v => v && v !== ALLOW) || (verdicts.includes(null) ? null : ALLOW);
+  const kind = toolKind(tool_name);
+  if (kind === 'path') {
+    const paths = targets(tool_input.file_path || tool_input.notebook_path, cwd);
+    if (!paths) return deny(REASONS.unclearPath);
+    const verdicts = paths.map(path => judgePath(tool_name, path, state));
+    return verdicts.find(v => v && v !== ALLOW) || (verdicts.includes(null) ? null : ALLOW);
+  }
+  if (kind === 'bash') return judgeBash(tool_input.command, state);
+  if (!state || kind === 'pass') return null;
+  return kind === 'allow' ? ALLOW : deny(REASONS.tool);
+}
+
+function toolKind(name) {
+  if (Object.hasOwn(TOOLS, name)) return TOOLS[name];
+  const prefix = Object.keys(TOOLS).find(k => k.endsWith('*') && name.startsWith(k.slice(0, -1)));
+  return prefix ? TOOLS[prefix] : 'deny';
+}
+
+function judgeBash(command, state) {
+  const head = `"${PLUGIN}/bin/anken" `;
+  const m = command.startsWith(head) && /^([a-z-]+)(?: "([^"]*)")?$/.exec(command.slice(head.length));
+  const verb = m && Object.hasOwn(VERBS, m[1]) && VERBS[m[1]];
+  if (verb && !!verb.name === (m[2] !== undefined)) return m[2] === undefined || validName(m[2]) ? ALLOW : deny(REASONS.badName);
+  return state ? deny(REASONS.bash) : null;
 }
 
 function judgePath(tool_name, path, state) {
@@ -106,10 +149,54 @@ function nextRecord(dir, rel) {
   return +RECORD.exec(rel)[1] === next ? null : REASONS.recordNumber(String(next).padStart(4, '0'));
 }
 
+function list() {
+  const names = ankenNames();
+  const lines = names.length ? [`案件（${names.length}件）:`, ...names.map(n => `- ${n}`)] : ['まだ案件はありません。'];
+  return { anken: null, out: [`案件の置き場所: ${CONFIG.root}`, ...lines].join('\n') };
+}
+
+function start(name) {
+  const dir = CONFIG.root + '/' + name;
+  makeDir(CONFIG.root);
+  if (!$.NSFileManager.defaultManager.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(dir, false, $(), null)) {
+    throw new Error(exists(dir) ? REASONS.exists(name) : 'フォルダを作れません: ' + dir);
+  }
+  return { anken: name, out: `案件「${name}」を作りました: ${dir}`, undo: () => $.NSFileManager.defaultManager.removeItemAtPathError(dir, null) };
+}
+
+function resume(name) {
+  if (!ankenNames().includes(name)) throw new Error(REASONS.noSuchAnken(name));
+  const dir = CONFIG.root + '/' + name;
+  const files = ObjC.deepUnwrap($.NSFileManager.defaultManager.subpathsOfDirectoryAtPathError(dir, null))
+    .filter(p => !p.split('/').some(c => c.startsWith('.')) && !isDir(dir + '/' + p))
+    .map(p => p.normalize('NFC'))
+    .sort();
+  const lines = files.length ? ['中のファイル:', ...files.map(f => `- ${f}`)] : ['中のファイルは、まだありません。'];
+  return { anken: name, out: [`案件「${name}」を開きました: ${dir}`, ...lines].join('\n') };
+}
+
+function ankenNames() {
+  return listDir(CONFIG.root).filter(n => !n.startsWith('.') && isRealDir(CONFIG.root + '/' + n)).map(n => n.normalize('NFC')).sort();
+}
+
+function validName(name = '') {
+  const ok = name !== '' && !name.startsWith('.') && !/[/\\"'`$;&|\p{Cc}\p{Zl}\p{Zp}]|[^\P{Cf}\u200D]/u.test(name) && [...name.normalize('NFC')].length <= 40;
+  return ok ? name.normalize('NFC') : null;
+}
+
+function stateFile(sessionId) {
+  return typeof sessionId === 'string' && /^[\w-]+$/.test(sessionId) ? `${CONFIG.state}/sessions/${sessionId}.json` : null;
+}
+
 function readState(sessionId) {
-  if (!/^[\w-]+$/.test(sessionId)) throw new Error('session_id がありません');
-  const file = `${CONFIG.state}/sessions/${sessionId}.json`;
+  const file = stateFile(sessionId);
+  if (!file) throw new Error('session_id がありません');
   return exists(file) ? JSON.parse(readText(file)) : null;
+}
+
+function writeState(file, anken) {
+  makeDir(CONFIG.state + '/sessions');
+  if (!$(JSON.stringify({ anken })).writeToFileAtomicallyEncodingError(file, true, $.NSUTF8StringEncoding, null)) throw new Error('書けません: ' + file);
 }
 
 function targets(path, cwd) {
@@ -160,6 +247,20 @@ function exists(path) {
   return $.NSFileManager.defaultManager.fileExistsAtPath(path);
 }
 
+function isDir(path) {
+  const dir = Ref();
+  return $.NSFileManager.defaultManager.fileExistsAtPathIsDirectory(path, dir) && dir[0];
+}
+
+function isRealDir(path) {
+  const attrs = $.NSFileManager.defaultManager.attributesOfItemAtPathError(path, null);
+  return !attrs.isNil() && attrs.fileType.js === $.NSFileTypeDirectory.js;
+}
+
+function makeDir(path) {
+  if (!$.NSFileManager.defaultManager.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(path, true, $(), null)) throw new Error('フォルダを作れません: ' + path);
+}
+
 function listDir(path) {
   const names = $.NSFileManager.defaultManager.contentsOfDirectoryAtPathError(path, null);
   return names.isNil() ? [] : ObjC.deepUnwrap(names);
@@ -171,8 +272,29 @@ function run(argv) {
     const out = HOOKS[args[0]]();
     return out ? JSON.stringify({ hookSpecificOutput: out }) : undefined;
   }
-  if (!VERBS[cmd]) throw new Error('この操作はありません: ' + cmd);
-  return VERBS[cmd](...args);
+  try {
+    return runVerb(cmd, args);
+  } catch (e) {
+    $.NSFileHandle.fileHandleWithStandardError.writeData($(e.message + '\n').dataUsingEncoding($.NSUTF8StringEncoding));
+    $.exit(1);
+  }
+}
+
+function runVerb(cmd, args) {
+  const verb = Object.hasOwn(VERBS, cmd) && VERBS[cmd];
+  if (!verb) throw new Error(REASONS.noVerb(cmd));
+  const file = stateFile(env('CLAUDE_CODE_SESSION_ID'));
+  if (!file) throw new Error(REASONS.noSession);
+  const name = verb.name && validName(args[0]);
+  if (verb.name && !name) throw new Error(REASONS.badName);
+  const { anken, out, undo } = verb.run(name);
+  try {
+    writeState(file, anken);
+  } catch (e) {
+    if (undo) undo();
+    throw e;
+  }
+  return out;
 }
 
 function fileList() {

@@ -10,9 +10,9 @@
 #   files    先に作るファイル。{"パス": "中身"}。パスが / で終わればフォルダを作る。{tmp} の中だけに作れる
 #   links    先に作るシンボリックリンク。{"パス": "リンク先"}。{tmp} の中だけに作れる
 #   expect   exit（既定 0）, decision（allow / deny / pass のどれか。pass は何も出力しないこと）,
-#            reason, context, stdout（どれも部分一致）,
+#            reason, context, stdout, stderr（どれも部分一致）,
 #            contextFile（そのファイルの全文が additionalContext に入っている）,
-#            after（{"パス": 中身}。null はないこと、文字列は全文一致、オブジェクトは JSON として一致）
+#            after（{"パス": 中身}。null はないこと、/ で終わるパスはフォルダがあること、文字列は全文一致、オブジェクトは JSON として一致）
 #
 # 文字列とキーの中の {tmp} {root} {plugin} {home} は、行ごとの一時フォルダなどに置き換わる。
 set -u
@@ -85,14 +85,17 @@ for i in {0..$(( $(jq length tests/cases.json) - 1 ))}; do
     got=$(jq -r '.hookSpecificOutput.additionalContext // empty' <<<$out 2>/dev/null)
     [[ -n $want && $got == *"$want"* ]] || errors+=("contextFile: 全文が入っていません: $got")
   fi
-  if [[ $(jq 'has("stdout")' <<<$e) == true ]]; then
-    want=$(jq -r .stdout <<<$e)
-    [[ $out == *"$want"* ]] || errors+=("stdout: 「$want」がありません: $out")
-  fi
+  for key got in stdout "$out" stderr "$(<$tmp/stderr)"; do
+    [[ $(jq "has(\"$key\")" <<<$e) == true ]] || continue
+    want=$(jq -r ".$key" <<<$e)
+    [[ $got == *"$want"* ]] || errors+=("$key: 「$want」がありません: $got")
+  done
   for p in ${(f)"$(jq -r '.after // {} | keys[]' <<<$e)"}; do
     kind=$(jq -r --arg p $p '.after[$p] | type' <<<$e)
     if [[ $kind == null ]]; then
       [[ ! -e $p ]] || errors+=("after: あってはいけません: $p")
+    elif [[ $p == */ ]]; then
+      [[ -d $p ]] || errors+=("after: フォルダがありません: $p")
     elif [[ ! -f $p ]]; then
       errors+=("after: ありません: $p")
     elif [[ $kind == string ]]; then
