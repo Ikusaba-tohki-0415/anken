@@ -206,8 +206,8 @@ function setup() {
       if (!$(next).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null)) break;
       const mode = fm.attributesOfItemAtPathError(file, null);
       if (!mode.isNil()) $.chmod(tmp, ObjC.unwrap(mode.objectForKey($.NSFilePosixPermissions)));
-      const ours = inode(tmp);
-      if ($.renamex_np(tmp, file, seen === null ? RENAME_EXCL : RENAME_SWAP) === 0 && seen !== null && !sameFile(tmp, seen)) {
+      const ours = snapshot(tmp);
+      if ($.renamex_np(tmp, file, seen === null ? RENAME_EXCL : RENAME_SWAP) === 0 && seen !== null && !same(snapshot(tmp), seen)) {
         backup = putBack(tmp, file, ours);
         if (backup) break;
       }
@@ -226,14 +226,18 @@ function setup() {
 
 function putBack(tmp, file, ours) {
   let live = ours;
-  let out = inode(tmp);
+  let out = snapshot(tmp);
   for (let n = 0; n < 6; n++) {
     if ($.renamex_np(tmp, file, RENAME_SWAP) !== 0) return tmp;
-    const back = inode(tmp);
-    if (back === live) return null;
+    const back = snapshot(tmp);
+    if (same(back, live)) return null;
     [live, out] = [out, back];
   }
   return tmp;
+}
+
+function snapshot(path) {
+  return { ino: inode(path), data: $.NSData.dataWithContentsOfFile(path) };
 }
 
 function inode(path) {
@@ -242,16 +246,14 @@ function inode(path) {
 }
 
 function readSettings(file) {
-  const ino = inode(file);
-  if (ino === null) return { seen: null, settings: {} };
-  const data = $.NSData.dataWithContentsOfFile(file);
-  const text = data.isNil() ? $() : $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding);
-  return { seen: { ino, data }, settings: parseSettings(text.isNil() ? '' : text.js) };
+  const seen = snapshot(file);
+  if (seen.ino === null) return { seen: null, settings: {} };
+  const text = seen.data.isNil() ? $() : $.NSString.alloc.initWithDataEncoding(seen.data, $.NSUTF8StringEncoding);
+  return { seen, settings: parseSettings(text.isNil() ? '' : text.js) };
 }
 
-function sameFile(path, seen) {
-  const data = $.NSData.dataWithContentsOfFile(path);
-  return inode(path) === seen.ino && !data.isNil() && !seen.data.isNil() && data.isEqualToData(seen.data);
+function same(a, b) {
+  return a.ino === b.ino && !a.data.isNil() && !b.data.isNil() && a.data.isEqualToData(b.data);
 }
 
 function parseSettings(text) {
