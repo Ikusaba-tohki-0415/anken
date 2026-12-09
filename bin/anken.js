@@ -9,6 +9,7 @@ const CONFIG = (() => {
   const c = Object.assign({
     root: HOME + '/Documents/案件',
     desktop: HOME + '/Desktop',
+    settings: (env('CLAUDE_CONFIG_DIR') || HOME + '/.claude') + '/settings.json',
     recordLimitSec: 30 * 60,
     zipLimitBytes: 1024 ** 3,
     recordArea: ['-D', '1'],
@@ -52,6 +53,7 @@ const VERBS = {
   list: { run: list },
   start: { name: true, run: start },
   resume: { name: true, run: resume },
+  setup: { run: setup },
 };
 
 const REASONS = {
@@ -73,6 +75,7 @@ const REASONS = {
   noVerb: verb => `この操作はありません: ${verb}`,
   exists: name => `「${name}」という名前のものが、もう置き場所にあります。別の名前にするか、/つづき で開いてください。`,
   noSuchAnken: name => `「${name}」という案件はありません。`,
+  brokenSettings: file => `設定ファイルが壊れているため、書き換えずに止めました: ${file}。管理者に伝えてください。`,
 };
 
 const HOOKS = {
@@ -173,6 +176,26 @@ function resume(name) {
     .sort();
   const lines = files.length ? ['中のファイル:', ...files.map(f => `- ${f}`)] : ['中のファイルは、まだありません。'];
   return { anken: name, out: [`案件「${name}」を開きました: ${dir}`, ...lines].join('\n') };
+}
+
+function setup() {
+  const file = normalizePath(CONFIG.settings);
+  let settings;
+  try {
+    settings = JSON.parse(exists(file) ? readText(file) : '{}');
+  } catch (e) {}
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error(REASONS.brokenSettings(CONFIG.settings));
+  makeDir(CONFIG.root);
+  makeDir(CONFIG.state + '/sessions');
+  const wanted = { autoMemoryEnabled: false, enableArtifact: false };
+  const changed = Object.keys(wanted).some(k => settings[k] !== wanted[k]);
+  if (changed) {
+    makeDir(file.replace(/\/[^/]*$/, ''));
+    const text = JSON.stringify(Object.assign(settings, wanted), null, 2) + '\n';
+    if (!$(text).writeToFileAtomicallyEncodingError(file, true, $.NSUTF8StringEncoding, null)) throw new Error('書けません: ' + file);
+  }
+  const lines = [`- 案件の置き場所: ${CONFIG.root}`, '- 自動メモリ: オフ', '- Artifact: オフ'];
+  return { anken: null, out: [changed ? '初回の設定をしました。' : '設定は、もう済んでいます。', ...lines].join('\n') };
 }
 
 function ankenNames() {

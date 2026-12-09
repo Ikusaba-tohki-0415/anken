@@ -1717,5 +1717,188 @@
     "expect": {
       "exit": 1
     }
+  },
+  {
+    "name": "許可: 案件モードで setup の形",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":null}"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "\"{plugin}/bin/anken\" setup"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "拒否: 名前を取らない setup に名前を付ける",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":null}"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "\"{plugin}/bin/anken\" setup \"ガイド\""
+      }
+    },
+    "expect": {
+      "decision": "deny"
+    }
+  },
+  {
+    "name": "setup: 設定ファイルがなければ作り、置き場所と sessions のフォルダを作る",
+    "args": [
+      "setup"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "expect": {
+      "stdout": "初回の設定をしました。",
+      "after": {
+        "{tmp}/claude/settings.json": {
+          "autoMemoryEnabled": false,
+          "enableArtifact": false
+        },
+        "{root}/.anken-state/sessions/": "",
+        "{root}/.anken-state/sessions/s1.json": {
+          "anken": null
+        }
+      }
+    }
+  },
+  {
+    "name": "setup: 既存のキーは残し、2つのキーを false にする",
+    "args": [
+      "setup"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "files": {
+      "{tmp}/claude/settings.json": "{\"model\":\"opus\",\"permissions\":{\"allow\":[\"Bash(ls)\"]},\"autoMemoryEnabled\":true}"
+    },
+    "expect": {
+      "stdout": "初回の設定をしました。",
+      "after": {
+        "{tmp}/claude/settings.json": {
+          "model": "opus",
+          "permissions": {
+            "allow": [
+              "Bash(ls)"
+            ]
+          },
+          "autoMemoryEnabled": false,
+          "enableArtifact": false
+        }
+      }
+    }
+  },
+  {
+    "name": "setup: 2つとも false なら、設定ファイルを1バイトも変えない（2回目の実行）",
+    "args": [
+      "setup"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "files": {
+      "{tmp}/claude/settings.json": "{\"enableArtifact\":false,  \"theme\":\"dark\",\"autoMemoryEnabled\":false}"
+    },
+    "expect": {
+      "stdout": "設定は、もう済んでいます。",
+      "after": {
+        "{tmp}/claude/settings.json": "{\"enableArtifact\":false,  \"theme\":\"dark\",\"autoMemoryEnabled\":false}",
+        "{root}/.anken-state/sessions/s1.json": {
+          "anken": null
+        }
+      }
+    }
+  },
+  {
+    "name": "setup: 壊れた JSON は書き換えず、何も作らずに失敗する",
+    "args": [
+      "setup"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "files": {
+      "{tmp}/claude/settings.json": "{\"model\": \"opus\","
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": "設定ファイルが壊れているため、書き換えずに止めました: {tmp}/claude/settings.json",
+      "after": {
+        "{tmp}/claude/settings.json": "{\"model\": \"opus\",",
+        "{root}": null
+      }
+    }
+  },
+  {
+    "name": "setup: JSON がオブジェクトでなければ、壊れているとみなす",
+    "args": [
+      "setup"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "files": {
+      "{tmp}/claude/settings.json": "[]"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": "設定ファイルが壊れている",
+      "after": {
+        "{tmp}/claude/settings.json": "[]"
+      }
+    }
+  },
+  {
+    "name": "setup: CONFIG の settings に従い、リンクならリンク先を書き換える",
+    "args": [
+      "setup"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "config": {
+      "settings": "{tmp}/link.json"
+    },
+    "links": {
+      "{tmp}/link.json": "{tmp}/dotfiles/settings.json"
+    },
+    "files": {
+      "{tmp}/dotfiles/settings.json": "{\"theme\":\"dark\"}"
+    },
+    "expect": {
+      "after": {
+        "{tmp}/dotfiles/settings.json": {
+          "theme": "dark",
+          "autoMemoryEnabled": false,
+          "enableArtifact": false
+        },
+        "{tmp}/claude/settings.json": null
+      }
+    }
+  },
+  {
+    "name": "setup: CLAUDE_CODE_SESSION_ID がないと、設定ファイルを作らずに失敗する",
+    "args": [
+      "setup"
+    ],
+    "expect": {
+      "exit": 1,
+      "stderr": "このアプリでは使えません。",
+      "after": {
+        "{tmp}/claude/settings.json": null,
+        "{root}": null
+      }
+    }
   }
 ]
