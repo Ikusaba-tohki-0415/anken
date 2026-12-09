@@ -189,18 +189,17 @@ function zip() {
   const d = new Date();
   const two = n => String(n).padStart(2, '0');
   const base = `${CONFIG.desktop}/${anken}_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}`;
-  let out = base + '.zip';
-  for (let n = 2; exists(out); n++) out = `${base}_${n}.zip`;
-
+  let out;
   const tmp = $.NSTemporaryDirectory().js + 'anken-zip-' + $.NSUUID.UUID.UUIDString.js;
   const fm = $.NSFileManager.defaultManager;
   try {
     for (const p of files) {
       const to = `${tmp}/${anken}/${p}`;
       makeDir(to.replace(/\/[^/]+$/, ''));
-      if (!fm.copyItemAtPathToPathError(dir + '/' + p, to, null)) throw new Error('写せません: ' + p);
+      if (!fm.linkItemAtPathToPathError(dir + '/' + p, to, null) && !fm.copyItemAtPathToPathError(dir + '/' + p, to, null)) throw new Error('写せません: ' + p);
     }
-    exec('/usr/bin/ditto', '-c', '-k', '--norsrc', '--noextattr', '--keepParent', `${tmp}/${anken}`, out);
+    exec('/usr/bin/ditto', '-c', '-k', '--norsrc', '--noextattr', '--keepParent', `${tmp}/${anken}`, `${tmp}/out.zip`);
+    out = claim(`${tmp}/out.zip`, base);
   } finally {
     fm.removeItemAtPathError(tmp, null);
   }
@@ -216,6 +215,16 @@ function zip() {
   ];
   if (bytes > CONFIG.zipLimitBytes) lines.push('', `この zip は上限の ${size(CONFIG.zipLimitBytes)} を超えていて、Slack に1回では送れません。案件のフォルダ（${dir}）から、ファイルを何回かに分けて Slack にドラッグしてください。`);
   return { anken, out: lines.join('\n') };
+}
+
+function claim(file, base) {
+  const fm = $.NSFileManager.defaultManager;
+  for (let n = 1; n < 1000; n++) {
+    const out = n === 1 ? base + '.zip' : `${base}_${n}.zip`;
+    if (fm.linkItemAtPathToPathError(file, out, null)) return out;
+    if (!exists(out) && fm.moveItemAtPathToPathError(file, out, null)) return out;
+  }
+  throw new Error(REASONS.failed(base));
 }
 
 function size(bytes) {

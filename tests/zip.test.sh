@@ -103,4 +103,13 @@ print -r -- '# 理想' > $anken/理想.md
 run_zip
 [[ $(<$root/.anken-state/sessions/$sid.json) == '{"anken":"ガイド"}' ]] && ok '今の案件は変わらない' || ng "状態ファイルが変わった: $(<$root/.anken-state/sessions/$sid.json)"
 
+reset
+print -r -- '# 理想' > $anken/理想.md
+for i in {1..5}; do
+  rm -f $desk/*.zip(N)
+  run_zip & a=$!; run_zip & b=$!; wait $a; ea=$?; wait $b; eb=$?
+  (( ea == 0 && eb == 0 )) && [[ $(zips | wc -l | tr -d ' ') == 2 ]] || { ng "同時に2回作ると zip が2つにならない（$i 回目: $(zips | tr '\n' ' ')）"; break }
+  (( i == 5 )) && ok '同時に2回作っても、zip は別の名前で2つできる（5回）'
+done
+
 exit $failed
