@@ -195,7 +195,7 @@ function zip() {
   makeDir(CONFIG.desktop);
   for (const n of listDir(CONFIG.desktop)) {
     const old = fm.attributesOfItemAtPathError(`${CONFIG.desktop}/${n}`, null);
-    if (/^\.anken-.*\.zip$/.test(n) && !old.isNil() && old.fileModificationDate.timeIntervalSinceNow < -3600) fm.removeItemAtPathError(`${CONFIG.desktop}/${n}`, null);
+    if (/^\.anken-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\.zip$/.test(n) && isRegular(`${CONFIG.desktop}/${n}`) && !old.isNil() && old.fileModificationDate.timeIntervalSinceNow < -3600) fm.removeItemAtPathError(`${CONFIG.desktop}/${n}`, null);
   }
   const part = `${CONFIG.desktop}/.anken-${$.NSUUID.UUID.UUIDString.js}.zip`;
   try {
