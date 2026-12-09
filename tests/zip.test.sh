@@ -116,10 +116,15 @@ reset
 print -r -- '# 理想' > $anken/理想.md
 print -r -- x > $desk/.anken-backup.zip
 mkdir -p $desk/.anken-export.zip; print -r -- x > $desk/.anken-export.zip/backup.txt
-stale=$desk/.anken-0123ABCD-0123-4567-89AB-0123456789AB.zip; print -r -- x > $stale
-touch -t 202001010000 $desk/.anken-backup.zip $desk/.anken-export.zip/backup.txt $stale
+sleep 0 & gone=$!; wait $gone
+sleep 60 & alive=$!
+stale=$desk/.anken-$gone-0123ABCD-0123-4567-89AB-0123456789AB.zip; print -r -- x > $stale
+busy=$desk/.anken-$alive-0123ABCD-0123-4567-89AB-0123456789AB.zip; print -r -- x > $busy
+touch -t 202001010000 $desk/.anken-backup.zip $desk/.anken-export.zip/backup.txt $stale $busy
 run_zip
+kill $alive
 [[ -f $desk/.anken-backup.zip && -f $desk/.anken-export.zip/backup.txt ]] && ok 'デスクトップのほかの .anken-*.zip は消さない' || ng 'デスクトップのほかのファイルを消した'
-[[ ! -e $stale ]] && ok '1時間より古い、自分の作りかけの zip は消す' || ng '古い作りかけの zip が残っている'
+[[ ! -e $stale ]] && ok '作ったプロセスが終わっている作りかけの zip は消す' || ng '終わったプロセスの作りかけの zip が残っている'
+[[ -e $busy ]] && ok '作ったプロセスが動いている作りかけの zip は、古くても消さない' || ng '作っている途中の zip を消した'
 
 exit $failed

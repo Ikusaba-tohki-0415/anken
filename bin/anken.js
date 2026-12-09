@@ -193,11 +193,12 @@ function zip() {
   const tmp = $.NSTemporaryDirectory().js + 'anken-zip-' + $.NSUUID.UUID.UUIDString.js;
   const fm = $.NSFileManager.defaultManager;
   makeDir(CONFIG.desktop);
+  ObjC.bindFunction('kill', ['int', ['int', 'int']]);
   for (const n of listDir(CONFIG.desktop)) {
-    const old = fm.attributesOfItemAtPathError(`${CONFIG.desktop}/${n}`, null);
-    if (/^\.anken-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\.zip$/.test(n) && isRegular(`${CONFIG.desktop}/${n}`) && !old.isNil() && old.fileModificationDate.timeIntervalSinceNow < -3600) fm.removeItemAtPathError(`${CONFIG.desktop}/${n}`, null);
+    const owner = /^\.anken-(\d+)-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\.zip$/.exec(n);
+    if (owner && isRegular(`${CONFIG.desktop}/${n}`) && $.kill(+owner[1], 0) !== 0) fm.removeItemAtPathError(`${CONFIG.desktop}/${n}`, null);
   }
-  const part = `${CONFIG.desktop}/.anken-${$.NSUUID.UUID.UUIDString.js}.zip`;
+  const part = `${CONFIG.desktop}/.anken-${$.NSProcessInfo.processInfo.processIdentifier}-${$.NSUUID.UUID.UUIDString.js}.zip`;
   try {
     for (const p of files) {
       const to = `${tmp}/${anken}/${p}`;
