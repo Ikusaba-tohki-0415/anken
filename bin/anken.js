@@ -193,10 +193,9 @@ function zip() {
   const tmp = $.NSTemporaryDirectory().js + 'anken-zip-' + $.NSUUID.UUID.UUIDString.js;
   const fm = $.NSFileManager.defaultManager;
   makeDir(CONFIG.desktop);
-  ObjC.bindFunction('kill', ['int', ['int', 'int']]);
   for (const n of listDir(CONFIG.desktop)) {
     const owner = /^\.anken-(\d+)-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\.zip$/.exec(n);
-    if (owner && isRegular(`${CONFIG.desktop}/${n}`) && $.kill(+owner[1], 0) !== 0) fm.removeItemAtPathError(`${CONFIG.desktop}/${n}`, null);
+    if (owner && isRegular(`${CONFIG.desktop}/${n}`) && !running(owner[1])) fm.removeItemAtPathError(`${CONFIG.desktop}/${n}`, null);
   }
   const part = `${CONFIG.desktop}/.anken-${$.NSProcessInfo.processInfo.processIdentifier}-${$.NSUUID.UUID.UUIDString.js}.zip`;
   try {
@@ -223,6 +222,17 @@ function zip() {
   ];
   if (bytes > CONFIG.zipLimitBytes) lines.push('', `この zip は上限の ${size(CONFIG.zipLimitBytes)} を超えていて、Slack に1回では送れません。案件のフォルダ（${dir}）から、ファイルを何回かに分けて Slack にドラッグしてください。`);
   return { anken, out: lines.join('\n') };
+}
+
+function running(pid) {
+  const task = $.NSTask.alloc.init;
+  task.executableURL = $.NSURL.fileURLWithPath('/bin/ps');
+  task.arguments = $(['-p', pid]);
+  task.standardOutput = $.NSFileHandle.fileHandleWithNullDevice;
+  task.standardError = $.NSFileHandle.fileHandleWithNullDevice;
+  if (!task.launchAndReturnError(null)) return true;
+  task.waitUntilExit;
+  return task.terminationStatus !== 1;
 }
 
 function claim(file, base) {
