@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# tests/setup-race.sh [回数]: setup の途中で別のプロセスが settings.json を置き換えても、その変更が消えないことを確かめる。 a second writer replaces settings.json at a random moment during setup; count lost edits.
+# tests/setup-race.sh [回数]: setup の途中で別のプロセスが settings.json を置き換えても、その変更が消えないことを確かめる。
 repo=${0:a:h:h} n=${1:-100}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 mkdir -p $tmp/claude
