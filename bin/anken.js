@@ -77,6 +77,7 @@ const REASONS = {
   noSuchAnken: name => `「${name}」という案件はありません。`,
   noScreenAccess: '画面収録の許可がありません。システム設定の「プライバシーとセキュリティ」>「画面収録」で Claude を許可してから、Claude を開き直してください。',
   recordFailed: '録画を始められませんでした。画面収録の許可を確かめてください。',
+  stopping: '別のところで録画を止めて、動画を保存しているところです。終わるまで少し待ってください。',
   stillSaving: '録画の保存が終わりません。少し待ってから、もう一度止めてください。',
   convertFailed: detail => `動画にできませんでした。もう一度止めると、やり直します。（${detail}）`,
   noRaw: '録画のファイルが見つかりませんでした。録画は残っていません。',
@@ -183,22 +184,22 @@ function resume(name) {
 }
 
 const RECORDER = '/usr/sbin/screencapture';
-const LAUNCH = 'nohup "${@:3}" </dev/null >/dev/null 2>&1 & rec=$!; disown; nohup /bin/zsh -c "$1" anken-watchdog $rec $2 </dev/null >/dev/null 2>&1 & print $rec $!; disown';
-const WATCHDOG = 'zmodload zsh/zselect; zselect -t $(( $2 * 100 )); [[ $(ps -o comm= -p $1) == */screencapture ]] && kill -INT $1';
+const LAUNCH = 'nohup "${@:3}" </dev/null >/dev/null 2>&1 & rec=$!; disown; nohup /bin/zsh -c "$1" anken-watchdog $rec $2 "${@[-1]}" </dev/null >/dev/null 2>&1 & print $rec $!; disown';
+const WATCHDOG = 'zmodload zsh/zselect; zselect -t $(( $2 * 100 )); [[ $(ps -o comm= -p $1) == */screencapture && $(ps -ww -o args= -p $1) == *"/${3:t}" ]] && kill -INT $1';
 
 function recordStart(name) {
   if (!screenAccess()) throw new Error(REASONS.noScreenAccess);
   const state = readState(env('CLAUDE_CODE_SESSION_ID'));
   if (!state || !state.anken) throw new Error(REASONS.noAnken);
   const rec = readRecording();
-  if (rec && recording(rec.pid)) return { out: `「${rec.name}」を録画中です。新しい録画は始めていません。` };
+  if (rec && recording(rec.pid, rec.raw)) return { out: `「${rec.name}」を録画中です。新しい録画は始めていません。` };
   const saved = rec ? recordStop().out + '\n' : '';
   makeDir(CONFIG.state);
   const raw = `${CONFIG.state}/recording-${Date.now()}.mov`;
   const args = [WATCHDOG, CONFIG.recordLimitSec, RECORDER, '-v', ...CONFIG.recordArea, '-k', '-C', '-x', raw];
   const [pid, watchdogPid] = exec('/bin/zsh', '-c', LAUNCH, 'anken', ...args).out.split(' ').map(Number);
   delay(0.5);
-  if (!recording(pid)) {
+  if (!recording(pid, raw)) {
     stopWatchdog(watchdogPid, pid);
     removeFile(raw);
     throw new Error(REASONS.recordFailed);
@@ -208,11 +209,37 @@ function recordStart(name) {
 }
 
 function recordStop() {
+  makeDir(CONFIG.state);
+  const lock = `${CONFIG.state}/stopping.lock`;
+  if (!takeLock(lock)) return { out: REASONS.stopping };
+  try {
+    return stopRecording();
+  } finally {
+    removeFile(lock);
+  }
+}
+
+function takeLock(lock) {
+  ObjC.bindFunction('renamex_np', ['int', ['char *', 'char *', 'unsigned int']]);
+  const me = String($.NSProcessInfo.processInfo.processIdentifier);
+  for (let tries = 0; tries < 2; tries++) {
+    const tmp = `${lock}.${me}`;
+    $(me).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null);
+    if ($.renamex_np(tmp, lock, 0x4) === 0) return true;
+    removeFile(tmp);
+    const owner = exists(lock) ? readText(lock).trim() : '';
+    if (/^\d+$/.test(owner) && /osascript$/.test(exec('/bin/ps', '-o', 'comm=', '-p', owner).out)) return false;
+    removeFile(lock);
+  }
+  return false;
+}
+
+function stopRecording() {
   const rec = readRecording();
   if (!rec) return { out: '録画はしていません。' };
-  if (recording(rec.pid)) {
+  if (recording(rec.pid, rec.raw)) {
     exec('/bin/kill', '-INT', rec.pid);
-    for (let i = 0; recording(rec.pid); i++) {
+    for (let i = 0; recording(rec.pid, rec.raw); i++) {
       if (i === 600) throw new Error(REASONS.stillSaving);
       delay(0.1);
     }
@@ -248,8 +275,8 @@ function screenAccess() {
   return $.CGPreflightScreenCaptureAccess();
 }
 
-function recording(pid) {
-  return /(^|\/)screencapture$/.test(exec('/bin/ps', '-o', 'comm=', '-p', pid).out);
+function recording(pid, raw) {
+  return /(^|\/)screencapture$/.test(exec('/bin/ps', '-o', 'comm=', '-p', pid).out) && exec('/bin/ps', '-ww', '-o', 'args=', '-p', pid).out.endsWith('/' + raw.split('/').pop());
 }
 
 function stopWatchdog(watchdogPid, pid) {

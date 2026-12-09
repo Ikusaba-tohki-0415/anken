@@ -24,7 +24,7 @@ setup() {
 }
 anken() { env -u CLAUDE_PLUGIN_ROOT ANKEN_CONFIG=$tmp/config.json CLAUDE_CODE_SESSION_ID=${sid:-s1} $plugin/bin/anken "$@" 2>&1 }
 alive() { kill -0 $1 2>/dev/null }
-recorders() { pgrep -f "$state/recording-" | wc -l | tr -d ' ' }
+recorders() { pgrep -f "^/usr/sbin/screencapture .*$state/recording-" | wc -l | tr -d ' ' }
 videos() { print -r -- $(ls $root/ガイド/作業動画 2>/dev/null) }
 leftovers() { ls $state | grep -v '^sessions$' }
 ok() { print -r "   ok  $1"; (( ++pass )) }
@@ -159,6 +159,27 @@ setup names '作業名は validName で調べる'
 out=$(anken record-start '../外'); code=$?
 [[ $code == 1 && $out == *名前は1〜40文字* ]] && ok "失敗: $out" || ng "start: $code $out"
 [[ $(recorders) == 0 ]] && ok '録画のプロセスがない' || ng "録画のプロセスが $(recorders) 個"
+
+setup concurrent '2つのセッションから同時に stop しても、動画は1本でき、どちらも成功で終わる'
+anken record-start 請求書 >/dev/null
+sleep 2
+sid=s1 anken record-stop > $tmp/o1 & p1=$!
+sid=s2 anken record-stop > $tmp/o2 & p2=$!
+wait $p1; c1=$?; wait $p2; c2=$?
+(( c1 == 0 && c2 == 0 )) && ok "両方 exit 0: $(<$tmp/o1) / $(<$tmp/o2)" || ng "exit $c1 $c2: $(<$tmp/o1) / $(<$tmp/o2)"
+[[ $(videos) == 請求書.mov ]] && ok "動画: $(videos)" || ng "動画: $(videos)"
+[[ -z $(leftovers) && $(recorders) == 0 ]] && ok 'raw も recording.json もロックも残らない' || ng "残っている: $(leftovers) 録画 $(recorders)"
+
+setup foreign 'recording.json の pid が別の録画を指していたら、その録画は止めない'
+anken record-start 請求書 >/dev/null
+sleep 1
+/usr/sbin/screencapture -v -R0,0,8,8 -k -C -x $tmp/other.mov </dev/null >/dev/null 2>&1 & other=$!
+sleep 1
+jq --argjson p $other '.pid = $p' $state/recording.json > $tmp/r && mv $tmp/r $state/recording.json
+anken record-stop >/dev/null
+alive $other && ok '別の録画は動いたまま' || ng '別の録画が止まった'
+kill -INT $other 2>/dev/null; wait $other 2>/dev/null
+pkill -INT -f "^/usr/sbin/screencapture .*$state/recording-"
 
 print '== hook は record-start に名前があり、record-stop に名前がない形だけを通す'
 hook() {
