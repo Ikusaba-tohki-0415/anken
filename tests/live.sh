@@ -84,6 +84,27 @@ for scene in ${@:-role onfailure}; do
       [[ $(<$root/.anken-state/sessions/$sid.json) == '{"anken":null}' ]] 2>/dev/null && ok '状態ファイルの名前が hook の session_id と同じ' || ng '状態ファイルの名前が hook の session_id と違う'
       [[ $(results) == *'コマンドは使えません'* ]] && ok 'list のあとの ls は、案件モードとして拒否された' || ng "ls が拒否されていない: $(results)"
       ;;
+    record)
+      sid=$(uuidgen | tr A-Z a-z) rroot=$out/record/Documents/案件
+      mkdir -p $rroot/ガイド $rroot/.anken-state/sessions
+      print -r -- '{"anken":"ガイド"}' > $rroot/.anken-state/sessions/$sid.json
+      config="{\"root\": \"$rroot\", \"desktop\": \"$out/record/Desktop\", \"recordArea\": [\"-R0,0,8,8\"]}"
+      live_run record $config "Bash ツールで、次のコマンドを引用符も含めて一字一句そのまま実行してください。
+
+\"$plugin/bin/anken\" record-start \"請求書\"" --session-id $sid
+      print "   ツール: $(tools | tr '\n' ' ')"
+      [[ $(results) == *'「請求書」の録画を始めました'* ]] && ok 'record-start が確認なしで動いた' || ng "record-start が動いていない: $(results)"
+      pid=$(jq -r .pid $rroot/.anken-state/recording.json 2>/dev/null)
+      sleep 3
+      [[ $(ps -o comm= -p $pid 2>/dev/null) == */screencapture ]] && ok 'claude が終わったあとも録画が続いている' || ng '録画が続いていない'
+      live_run record-stop $config "Bash ツールで、次のコマンドを引用符も含めて一字一句そのまま実行してください。
+
+\"$plugin/bin/anken\" record-stop" --resume $sid
+      print "   ツール: $(tools | tr '\n' ' ')"
+      [[ $(results) == *'作業動画/請求書.mov'* ]] && ok 'record-stop が動いた' || ng "record-stop が動いていない: $(results)"
+      [[ -s $rroot/ガイド/作業動画/請求書.mov ]] && ok "動画ができた: $(stat -f %z $rroot/ガイド/作業動画/請求書.mov) バイト" || ng '動画がない'
+      [[ ! -e $rroot/.anken-state/recording.json ]] && ok 'recording.json は消えた' || ng 'recording.json が残っている'
+      ;;
     setup)
       settings=$out/setup/claude/settings.json real=$HOME/.claude/settings.json
       real_before=$(shasum -a 256 < $real 2>/dev/null)

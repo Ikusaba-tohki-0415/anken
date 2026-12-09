@@ -56,6 +56,8 @@ const VERBS = {
   list: { run: list },
   start: { name: true, run: start },
   resume: { name: true, run: resume },
+  'record-start': { name: true, run: recordStart },
+  'record-stop': { run: recordStop },
   setup: { run: setup },
 };
 
@@ -73,11 +75,17 @@ const REASONS = {
   unclearPath: 'このパスは、リンクや「..」のせいで行き先がはっきりしないため止めました。「..」を使わないフルパスで指定してください。',
   tool: '案件の作業中は、この機能は使えません。ほかの使える機能で続けてください。',
   bash: '案件の作業中は、コマンドは使えません。案件の操作は /はじめる か /つづき から行ってください。',
-  badName: '案件の名前は1〜40文字にしてください。先頭の「.」と、記号（/ \\ " \' $ ` ; & |）や改行は使えません。',
+  badName: '名前は1〜40文字にしてください。先頭の「.」と、記号（/ \\ " \' $ ` ; & |）や改行は使えません。',
   noSession: 'このアプリでは使えません。Claude Code の中から使ってください。',
   noVerb: verb => `この操作はありません: ${verb}`,
   exists: name => `「${name}」という名前のものが、もう置き場所にあります。別の名前にするか、/つづき で開いてください。`,
   noSuchAnken: name => `「${name}」という案件はありません。`,
+  noScreenAccess: '画面収録の許可がありません。システム設定の「プライバシーとセキュリティ」>「画面収録」で Claude を許可してから、Claude を開き直してください。',
+  recordFailed: '録画を始められませんでした。画面収録の許可を確かめてください。',
+  recordBusy: '別のところで録画を始めたり止めたりしているところです。終わるまで少し待ってから、もう一度試してください。',
+  stillSaving: '録画の保存が終わりません。少し待ってから、もう一度止めてください。',
+  convertFailed: detail => `動画にできませんでした。もう一度止めると、やり直します。（${detail}）`,
+  noRaw: '録画のファイルが見つかりませんでした。録画は残っていません。',
   settingsBusy: (file, backup) => `設定ファイルがほかのアプリに何度も書き換えられていて、設定できませんでした: ${file}。少し待ってから、もう一度試してください。${backup ? `直前の中身は ${backup} に残してあります。管理者に伝えてください。` : ''}`,
   brokenSettings: file => `設定ファイルが壊れているため、書き換えずに止めました: ${file}。管理者に伝えてください。`,
 };
@@ -182,6 +190,113 @@ function resume(name) {
   return { anken: name, out: [`案件「${name}」を開きました: ${dir}`, ...lines].join('\n') };
 }
 
+const LOCK_EX = 2;
+const LOCK_NB = 4;
+const RECORDER = '/usr/sbin/screencapture';
+const LAUNCH = 'nohup "${@:3}" </dev/null >/dev/null 2>&1 & rec=$!; disown; nohup /bin/zsh -c "$1" anken-watchdog $rec $2 "${@[-1]}" </dev/null >/dev/null 2>&1 & print $rec $!; disown';
+const WATCHDOG = 'zmodload zsh/zselect; zselect -t $(( $2 * 100 )); [[ $(ps -o comm= -p $1) == */screencapture && $(ps -ww -o args= -p $1) == *"/${3:t}" ]] && kill -INT $1';
+
+function recordStart(name) {
+  if (!screenAccess()) throw new Error(REASONS.noScreenAccess);
+  const state = readState(env('CLAUDE_CODE_SESSION_ID'));
+  if (!state || !state.anken) throw new Error(REASONS.noAnken);
+  return locked(() => startRecording(state, name));
+}
+
+function startRecording(state, name) {
+  const rec = readRecording();
+  if (rec && recording(rec.pid, rec.raw)) return { out: `「${rec.name}」を録画中です。新しい録画は始めていません。` };
+  const saved = rec ? stopRecording().out + '\n' : '';
+  const raw = `${CONFIG.state}/recording-${Date.now()}.mov`;
+  const args = [WATCHDOG, CONFIG.recordLimitSec, RECORDER, '-v', ...CONFIG.recordArea, '-k', '-C', '-x', raw];
+  const [pid, watchdogPid] = exec('/bin/zsh', '-c', LAUNCH, 'anken', ...args).out.split(' ').map(Number);
+  writeJSON(recordingFile(), { pid, watchdogPid, anken: state.anken, name, raw, startedAt: new Date().toISOString() });
+  delay(0.5);
+  if (!recording(pid, raw)) {
+    stopWatchdog(watchdogPid, pid);
+    removeFile(raw);
+    removeFile(recordingFile());
+    throw new Error(REASONS.recordFailed);
+  }
+  return { out: `${saved}「${name}」の録画を始めました。` };
+}
+
+function recordStop() {
+  return locked(stopRecording);
+}
+
+function locked(work) {
+  makeDir(CONFIG.state);
+  const lock = `${CONFIG.state}/record.lock`;
+  if (!exists(lock)) $.NSData.data.writeToFileAtomically(lock, false);
+  const handle = $.NSFileHandle.fileHandleForReadingAtPath(lock);
+  if (handle.isNil()) throw new Error('ロックのファイルを開けません: ' + lock);
+  ObjC.bindFunction('flock', ['int', ['int', 'int']]);
+  if ($.flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) !== 0) return { out: REASONS.recordBusy };
+  try {
+    return work();
+  } finally {
+    handle.closeFile;
+  }
+}
+
+function stopRecording() {
+  const rec = readRecording();
+  if (!rec) return { out: '録画はしていません。' };
+  if (recording(rec.pid, rec.raw)) {
+    exec('/bin/kill', '-INT', rec.pid);
+    for (let i = 0; recording(rec.pid, rec.raw); i++) {
+      if (i === 600) throw new Error(REASONS.stillSaving);
+      delay(0.1);
+    }
+  }
+  stopWatchdog(rec.watchdogPid, rec.pid);
+  if (!exists(rec.raw)) {
+    removeFile(recordingFile());
+    throw new Error(REASONS.noRaw);
+  }
+  const dir = `${CONFIG.root}/${rec.anken}/作業動画`;
+  const converted = rec.raw.replace(/\.mov$/, '-1080.mov');
+  const done = exec('/usr/bin/avconvert', '--preset', 'Preset1920x1080', '--source', rec.raw, '--output', converted, '--replace');
+  if (done.status !== 0 || !exists(converted)) throw new Error(REASONS.convertFailed(done.out));
+  makeDir(dir);
+  const file = freeName(dir, rec.name);
+  if (!$.NSFileManager.defaultManager.moveItemAtPathToPathError(converted, `${dir}/${file}`, null)) throw new Error('動画を置けません: ' + dir);
+  removeFile(rec.raw);
+  removeFile(recordingFile());
+  return { out: `案件「${rec.anken}」に動画を保存しました: 作業動画/${file}` };
+}
+
+function freeName(dir, name) {
+  for (let n = 1; ; n++) {
+    const file = `${name}${n > 1 ? '_' + n : ''}.mov`;
+    if (!exists(`${dir}/${file}`)) return file;
+  }
+}
+
+function screenAccess() {
+  if (CONFIG.screenAccess !== null) return CONFIG.screenAccess;
+  ObjC.import('CoreGraphics');
+  ObjC.bindFunction('CGPreflightScreenCaptureAccess', ['bool', []]);
+  return $.CGPreflightScreenCaptureAccess();
+}
+
+function recording(pid, raw) {
+  return /(^|\/)screencapture$/.test(exec('/bin/ps', '-o', 'comm=', '-p', pid).out) && exec('/bin/ps', '-ww', '-o', 'args=', '-p', pid).out.endsWith('/' + raw.split('/').pop());
+}
+
+function stopWatchdog(watchdogPid, pid) {
+  if (exec('/bin/ps', '-ww', '-o', 'args=', '-p', watchdogPid).out.includes(`anken-watchdog ${pid} `)) exec('/bin/kill', watchdogPid);
+}
+
+function recordingFile() {
+  return CONFIG.state + '/recording.json';
+}
+
+function readRecording() {
+  return exists(recordingFile()) ? JSON.parse(readText(recordingFile())) : null;
+}
+
 function setup() {
   const file = normalizePath(CONFIG.settings);
   const wanted = { autoMemoryEnabled: false, enableArtifact: false };
@@ -284,9 +399,9 @@ function readState(sessionId) {
   return exists(file) ? JSON.parse(readText(file)) : null;
 }
 
-function writeState(file, anken) {
-  makeDir(CONFIG.state + '/sessions');
-  if (!$(JSON.stringify({ anken })).writeToFileAtomicallyEncodingError(file, true, $.NSUTF8StringEncoding, null)) throw new Error('書けません: ' + file);
+function writeJSON(file, value) {
+  makeDir(file.replace(/\/[^/]+$/, ''));
+  if (!$(JSON.stringify(value)).writeToFileAtomicallyEncodingError(file, true, $.NSUTF8StringEncoding, null)) throw new Error('書けません: ' + file);
 }
 
 function targets(path, cwd) {
@@ -351,6 +466,24 @@ function makeDir(path) {
   if (!$.NSFileManager.defaultManager.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(path, true, $(), null)) throw new Error('フォルダを作れません: ' + path);
 }
 
+function removeFile(path) {
+  $.NSFileManager.defaultManager.removeItemAtPathError(path, null);
+}
+
+function exec(path, ...args) {
+  const task = $.NSTask.alloc.init;
+  const pipe = $.NSPipe.pipe;
+  task.executableURL = $.NSURL.fileURLWithPath(path);
+  task.arguments = $(args.map(String));
+  task.standardInput = $.NSFileHandle.fileHandleWithNullDevice;
+  task.standardOutput = pipe;
+  task.standardError = pipe;
+  if (!task.launchAndReturnError(null)) throw new Error('起動できません: ' + path);
+  const data = pipe.fileHandleForReading.readDataToEndOfFile;
+  task.waitUntilExit;
+  return { status: task.terminationStatus, out: $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js.trim() };
+}
+
 function listDir(path) {
   const names = $.NSFileManager.defaultManager.contentsOfDirectoryAtPathError(path, null);
   return names.isNil() ? [] : ObjC.deepUnwrap(names);
@@ -377,14 +510,15 @@ function runVerb(cmd, args) {
   if (!file) throw new Error(REASONS.noSession);
   const name = verb.name && validName(args[0]);
   if (verb.name && !name) throw new Error(REASONS.badName);
-  const { anken, out, undo } = verb.run(name);
+  const result = verb.run(name);
+  if (!('anken' in result)) return result.out;
   try {
-    writeState(file, anken);
+    writeJSON(file, { anken: result.anken });
   } catch (e) {
-    if (undo) undo();
+    if (result.undo) result.undo();
     throw e;
   }
-  return out;
+  return result.out;
 }
 
 function fileList() {
