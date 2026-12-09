@@ -192,16 +192,23 @@ function zip() {
   let out;
   const tmp = $.NSTemporaryDirectory().js + 'anken-zip-' + $.NSUUID.UUID.UUIDString.js;
   const fm = $.NSFileManager.defaultManager;
+  makeDir(CONFIG.desktop);
+  for (const n of listDir(CONFIG.desktop)) {
+    const old = fm.attributesOfItemAtPathError(`${CONFIG.desktop}/${n}`, null);
+    if (/^\.anken-.*\.zip$/.test(n) && !old.isNil() && old.fileModificationDate.timeIntervalSinceNow < -3600) fm.removeItemAtPathError(`${CONFIG.desktop}/${n}`, null);
+  }
+  const part = `${CONFIG.desktop}/.anken-${$.NSUUID.UUID.UUIDString.js}.zip`;
   try {
     for (const p of files) {
       const to = `${tmp}/${anken}/${p}`;
       makeDir(to.replace(/\/[^/]+$/, ''));
       if (!fm.linkItemAtPathToPathError(dir + '/' + p, to, null) && !fm.copyItemAtPathToPathError(dir + '/' + p, to, null)) throw new Error('写せません: ' + p);
     }
-    exec('/usr/bin/ditto', '-c', '-k', '--norsrc', '--noextattr', '--keepParent', `${tmp}/${anken}`, `${tmp}/out.zip`);
-    out = claim(`${tmp}/out.zip`, base);
+    exec('/usr/bin/ditto', '-c', '-k', '--norsrc', '--noextattr', '--keepParent', `${tmp}/${anken}`, part);
+    out = claim(part, base);
   } finally {
     fm.removeItemAtPathError(tmp, null);
+    fm.removeItemAtPathError(part, null);
   }
   exec(...CONFIG.reveal, out);
 
@@ -222,9 +229,14 @@ function claim(file, base) {
   for (let n = 1; n < 1000; n++) {
     const out = n === 1 ? base + '.zip' : `${base}_${n}.zip`;
     if (fm.linkItemAtPathToPathError(file, out, null)) return out;
-    if (!exists(out) && fm.moveItemAtPathToPathError(file, out, null)) return out;
+    if (!exists(out) && renameExclusive(file, out)) return out;
   }
   throw new Error(REASONS.failed(base));
+}
+
+function renameExclusive(from, to) {
+  ObjC.bindFunction('renamex_np', ['int', ['char *', 'char *', 'unsigned int']]);
+  return $.renamex_np(from, to, 0x4) === 0;
 }
 
 function size(bytes) {
