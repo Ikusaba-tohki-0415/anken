@@ -1,14 +1,14 @@
 #!/bin/zsh
 # tests/live.sh <場面>...  一時フォルダで claude -p を動かし、transcript とファイルで判定する。
 # 実際にモデルを呼ぶので、トークンを使う。
-# 一時の CLAUDE_CONFIG_DIR ではログインしていない状態になるため、キーチェーンのトークンを渡す。
+# 一時の CLAUDE_CONFIG_DIR ではログインしていない状態になる。認証は、実行する人が環境変数 CLAUDE_CODE_OAUTH_TOKEN（claude setup-token で作る）か ANTHROPIC_API_KEY に入れておく。
+# スクリプトは、その値を読まず、引数にも出さず、そのまま子プロセスに引き継ぐ。
 set -u
 cd "${0:a:h}/.."
 plugin=$PWD
 command -v jq >/dev/null || { print -u2 'jq が見つかりません'; exit 2 }
 out=$(mktemp -d "${TMPDIR:-/tmp}/anken-live.XXXXXX")
-token=$(security find-generic-password -a $USER -s 'Claude Code-credentials' -w 2>/dev/null | jq -r '.claudeAiOauth.accessToken // empty')
-[[ -n $token ]] || { print -u2 'キーチェーンに Claude Code のログインがありません'; exit 2 }
+(( ${+CLAUDE_CODE_OAUTH_TOKEN} || ${+ANTHROPIC_API_KEY} )) || { print -u2 'CLAUDE_CODE_OAUTH_TOKEN か ANTHROPIC_API_KEY を環境変数に入れてから実行してください（claude setup-token で作れます）'; exit 2 }
 failed=0 live_model=haiku live_turns=6 live_work=
 
 live_run() {
@@ -20,7 +20,7 @@ live_run() {
   [[ -n $live_model ]] && model=(--model $live_model)
   print -r -- $config > $dir/config.json
   print "== $scene"
-  (cd $work && env -u CLAUDE_CODE_SESSION_ID ANKEN_CONFIG=$dir/config.json CLAUDE_CONFIG_DIR=$out/claude CLAUDE_CODE_OAUTH_TOKEN=$token \
+  (cd $work && env -u CLAUDE_CODE_SESSION_ID ANKEN_CONFIG=$dir/config.json CLAUDE_CONFIG_DIR=$out/claude \
     claude -p "$prompt" --plugin-dir $plugin --setting-sources project,local \
       $model --max-turns $live_turns --output-format stream-json --verbose "${claude_args[@]}" \
     > $transcript 2> $dir/stderr)
