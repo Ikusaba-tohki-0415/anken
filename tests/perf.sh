@@ -17,6 +17,7 @@ mkdir -p $tmp/Documents/案件/.anken-state/sessions $tmp/Documents/案件/ガ�
 print -r -- '{"anken":"ガイド"}' > $tmp/Documents/案件/.anken-state/sessions/perf-anken.json
 for n in {1..9}; do : > $tmp/Documents/案件/ガイド/決定記録/000$n-題.md; done
 record="{\"session_id\":\"perf-anken\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$tmp/Documents/案件/ガイド/決定記録/0010-題.md\",\"content\":\"x\"}}"
+verb=$(jq -cn --arg c "\"$PWD/bin/anken\" resume \"ガイド\"" '{session_id: "perf-anken", hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: $c}}')
 
 failed=0
 measure() {
@@ -43,4 +44,5 @@ measure '基準: 何もしない osascript' $write - /usr/bin/osascript -l JavaS
 measure 'session-start' $start check bin/anken hook session-start
 measure 'pre-tool-use' $write check bin/anken hook pre-tool-use
 measure 'pre-tool-use 決定記録の作成' $record check bin/anken hook pre-tool-use
+measure 'pre-tool-use 案件モードの Bash' $verb check bin/anken hook pre-tool-use
 (( failed == 0 ))
