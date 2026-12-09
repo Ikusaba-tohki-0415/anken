@@ -81,6 +81,7 @@ const REASONS = {
   exists: name => `「${name}」という名前のものが、もう置き場所にあります。別の名前にするか、/つづき で開いてください。`,
   noSuchAnken: name => `「${name}」という案件はありません。`,
   noScreenAccess: '画面収録の許可がありません。システム設定の「プライバシーとセキュリティ」>「画面収録」で Claude を許可してから、Claude を開き直してください。',
+  screenRequested: 'まだ許可がありません。録画を使うには許可が要ります。出てきた画面からシステム設定を開き、「画面収録」で Claude をオンにしてください。そのあと、Claude アプリを一度終了して開き直してください。',
   recordFailed: '録画を始められませんでした。画面収録の許可を確かめてください。',
   recordBusy: '別のところで録画を始めたり止めたりしているところです。終わるまで少し待ってから、もう一度試してください。',
   stillSaving: '録画の保存が終わりません。少し待ってから、もう一度止めてください。',
@@ -282,6 +283,17 @@ function screenAccess() {
   return $.CGPreflightScreenCaptureAccess();
 }
 
+function askScreenAccess() {
+  if (screenAccess()) return '許可あり';
+  if (CONFIG.screenAccess === null) {
+    ObjC.bindFunction('CGRequestScreenCaptureAccess', ['bool', []]);
+    $.CGRequestScreenCaptureAccess();
+  } else {
+    writeJSON(`${CONFIG.state}/screen-request.json`, { requested: true });
+  }
+  return REASONS.screenRequested;
+}
+
 function recording(pid, raw) {
   return /(^|\/)screencapture$/.test(exec('/bin/ps', '-o', 'comm=', '-p', pid).out) && exec('/bin/ps', '-ww', '-o', 'args=', '-p', pid).out.endsWith('/' + raw.split('/').pop());
 }
@@ -305,7 +317,7 @@ function setup() {
   makeDir(CONFIG.root);
   makeDir(CONFIG.state + '/sessions');
   const done = wrote => {
-    const lines = [`- 案件の置き場所: ${CONFIG.root}`, '- 自動メモリ: オフ', '- Artifact: オフ'];
+    const lines = [`- 案件の置き場所: ${CONFIG.root}`, '- 自動メモリ: オフ', '- Artifact: オフ', `- 画面収録: ${askScreenAccess()}`];
     return { anken: null, out: [wrote ? '初回の設定をしました。' : '設定は、もう済んでいます。', ...lines].join('\n') };
   };
   if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(false);
