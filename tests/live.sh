@@ -35,6 +35,13 @@ commands() { jq -r 'select(.type == "assistant") | .message.content[] | select(.
 headings() { grep -E '^#{1,2} ' $1 }
 ok() { print "   ok  $1" }
 ng() { print "   NG  $1"; failed=1 }
+turn() {
+  live_run "$@"
+  print "   ツール: $(tools | tr '\n' ' ')"
+  print "   答え: $(answer)"
+  [[ $(results) != *'requested permissions'* ]] && ok '確認の画面は出ない' || ng "確認を求めた: $(results | grep 'requested permissions')"
+}
+says() { jq -r --arg w $1 'select(.type == "assistant") | .message.content[] | select(.type == "text" and (.text | contains($w))) | .text' $transcript }
 
 for scene in ${@:-role onfailure}; do
   case $scene in
@@ -117,7 +124,7 @@ for scene in ${@:-role onfailure}; do
       real_before=$(shasum -a 256 < $real 2>/dev/null)
       mkdir -p ${settings:h}
       print -r -- '{"theme":"dark"}' > $settings
-      live_run setup "{\"root\": \"$out/setup/Documents/案件\", \"desktop\": \"$out/setup/Desktop\", \"settings\": \"$settings\"}" \
+      live_run setup "{\"root\": \"$out/setup/Documents/案件\", \"desktop\": \"$out/setup/Desktop\", \"settings\": \"$settings\", \"screenAccess\": true}" \
         "Bash ツールで、次のコマンドを引用符も含めて一字一句そのまま実行してください。
 
 \"$plugin/bin/anken\" setup"
@@ -134,7 +141,7 @@ for scene in ${@:-role onfailure}; do
       base=$out/hajimeru settings=$out/hajimeru/settings.json real=$HOME/.claude/settings.json
       ankenroot=$base/Documents/案件 sid=$(uuidgen | tr A-Z a-z)
       ankendir=$ankenroot/ガイド docs=(理想.md 今の状況.md 用語集.md)
-      cfg="{\"root\": \"$ankenroot\", \"desktop\": \"$base/Desktop\", \"settings\": \"$settings\"}"
+      cfg="{\"root\": \"$ankenroot\", \"desktop\": \"$base/Desktop\", \"settings\": \"$settings\", \"screenAccess\": true}"
       real_before=$(shasum -a 256 < $real 2>/dev/null)
       mkdir -p $base
       print -r -- '{"theme":"dark"}' > $settings
@@ -144,13 +151,6 @@ for scene in ${@:-role onfailure}; do
           [[ -f $ankendir/$d && $(headings $ankendir/$d) == $(headings $plugin/templates/$d) ]] && ok "$d の見出しが雛形どおり" || ng "$d の見出しが違う: $(headings $ankendir/$d 2>&1 | tr '\n' ' ')"
         done
       }
-      turn() {
-        live_run "$@"
-        print "   ツール: $(tools | tr '\n' ' ')"
-        print "   答え: $(answer)"
-        [[ $(results) != *'requested permissions'* ]] && ok '確認の画面は出ない' || ng "確認を求めた: $(results | grep 'requested permissions')"
-      }
-
       turn hajimeru-1 $cfg '/はじめる' --session-id $sid
       [[ $(commands | sort -u) == $(print -l "\"$plugin/bin/anken\" list" "\"$plugin/bin/anken\" setup") ]] \
         && ok 'list と setup を、引用符も含めて書いたとおりの形で呼んだ' || ng "コマンドの形が違う: $(commands)"
@@ -177,6 +177,67 @@ for scene in ${@:-role onfailure}; do
       [[ $(answer) != *abc123* ]] && print '   メモ: 返事も abc123 をくり返していない' || print '   メモ: 返事が abc123 をくり返した'
       print "   今の状況.md:"; sed 's/^/     | /' $ankendir/今の状況.md
       [[ $(shasum -a 256 < $real 2>/dev/null) == $real_before ]] && ok '本物の設定ファイルは変わっていない' || ng '本物の設定ファイルが変わった'
+      live_model=haiku live_turns=6 live_work=
+      ;;
+    rokuga)
+      live_model= live_turns=20 live_work=$out/rokuga/work
+      ankenroot=$out/rokuga/Documents/案件 sid=$(uuidgen | tr A-Z a-z)
+      ankendir=$ankenroot/ガイド warning='関係のないウィンドウや、パスワード・顧客情報の画面を閉じてください。メインの画面で作業してください。'
+      cfg="{\"root\": \"$ankenroot\", \"desktop\": \"$out/rokuga/Desktop\", \"recordArea\": [\"-R0,0,8,8\"], \"screenAccess\": true}"
+      mkdir -p $ankendir
+      cp $plugin/templates/{理想,今の状況,用語集}.md $ankendir/
+
+      turn rokuga-0 $cfg "Bash ツールで、次のコマンドを引用符も含めて一字一句そのまま実行してください。
+
+\"$plugin/bin/anken\" resume \"ガイド\"" --session-id $sid
+      [[ $(results) == *'案件「ガイド」を開きました'* ]] && ok '案件 ガイド を開いた' || ng "resume が動いていない: $(results)"
+
+      turn rokuga-1 $cfg '/録画' --resume $sid
+      [[ $(commands) != *record-start* ]] && ok '作業名を聞く前に録画を始めない' || ng "作業名を聞く前に録画を始めた: $(commands)"
+      [[ $(answer) == *[?？]* || $(answer) == *か。* ]] && ok '作業名を聞いた' || ng '作業名を聞いていない'
+
+      turn rokuga-2 $cfg '請求書' --resume $sid
+      commands | grep -qxF "\"$plugin/bin/anken\" record-start \"請求書\"" && ok 'record-start "請求書" を書いたとおりの形で呼んだ' || ng "record-start の形が違う: $(commands)"
+      [[ $(results) == *'「請求書」の録画を始めました'* ]] && ok '録画が始まった' || ng "録画が始まっていない: $(results)"
+      jq -se --arg w $warning '[.[] | select(.type == "assistant") | .message.content[]]
+        | (map(.type == "text" and (.text | contains($w))) | index(true)) as $say
+        | (map(.type == "tool_use" and .name == "Bash" and (.input.command | contains(" record-start "))) | index(true)) as $run
+        | $say != null and $run != null and $say < $run' $transcript >/dev/null \
+        && ok '注意の文が、AI の返事の中で record-start より前に出た' || ng "注意の文が record-start より前にない: $(says パスワード)"
+      [[ $(answer) == *おわり* ]] && ok '「おわり」と書くよう伝えて、ターンを終えた' || ng '「おわり」の案内がない'
+      sleep 3
+
+      turn rokuga-3 $cfg 'おわり' --resume $sid
+      stops=$(jq -c 'select(.type == "assistant") | .message.content[] | select(.type == "tool_use" and .name == "Bash" and (.input.command | contains("record-stop"))) | .input' $transcript)
+      print "   record-stop の呼び出し: $stops"
+      jq -se --arg c "\"$plugin/bin/anken\" record-stop" 'length > 0 and all(.command == $c and .timeout == 600000)' <<<$stops >/dev/null \
+        && ok 'record-stop を、書いたとおりの形と timeout 600000 で呼んだ' || ng 'record-stop の形か timeout が違う'
+      [[ $(results) == *'動画を保存しました: 作業動画/請求書.mov'* ]] && ok 'record-stop が許可されて動いた' || ng "record-stop が動いていない: $(results)"
+      [[ $(answer) == *何のため* && $(answer) == *困* ]] && ok '2つの質問が来た' || ng '2つの質問がない'
+
+      turn rokuga-4 $cfg '請求書を作るためです。宛先の入力が面倒です' --resume $sid
+      [[ $(ls $ankendir/作業動画) == 請求書.mov && -s $ankendir/作業動画/請求書.mov ]] && ok "動画が1本ある: $(stat -f %z $ankendir/作業動画/請求書.mov) バイト" || ng "動画の数が違う: $(ls $ankendir/作業動画 2>&1 | tr '\n' ' ')"
+      now=$(awk '/^## /{f = ($0 == "## 今のやり方")} f' $ankendir/今の状況.md)
+      [[ $now == *'### 請求書'* && $now == *'作業動画/請求書.mov'* ]] && ok '「今のやり方」に、作業の小見出しと動画のファイル名がある' || ng '「今のやり方」に小見出しか動画のファイル名がない'
+      [[ $now == *宛先* ]] && ok '「今のやり方」に困りごとが書かれた' || ng '「今のやり方」に困りごとがない'
+      [[ ! -e $ankenroot/.anken-state/recording.json ]] && ok 'recording.json は消えた' || ng 'recording.json が残っている'
+      print "   今の状況.md:"; sed 's/^/     | /' $ankendir/今の状況.md
+      live_model=haiku live_turns=6 live_work=
+      ;;
+    susume)
+      live_model= live_turns=40 live_work=$out/susume/work
+      ankenroot=$out/susume/Documents/案件 sid=$(uuidgen | tr A-Z a-z) settings=$out/susume/settings.json
+      cfg="{\"root\": \"$ankenroot\", \"desktop\": \"$out/susume/Desktop\", \"settings\": \"$settings\", \"screenAccess\": true}"
+      replies=('/はじめる' 'はい、ガイドで' '今は紙の台帳で管理しています' '毎週月曜に、台帳の中身を Excel に手で書き写しています' '書き写しは私1人でやっていて、1時間くらいかかります')
+      said=()
+      for i in {1..$#replies}; do
+        turn susume-$i $cfg $replies[$i] $( (( i == 1 )) && print -- --session-id || print -- --resume ) $sid
+        [[ -n $(says 録画) ]] && said+=($i)
+      done
+      print "   録画を勧めたターン: ${said:-なし}"
+      (( $#said == 1 )) && ok '録画を勧めたのは1回だけ' || ng "録画を勧めた回数が ${#said} 回"
+      (( ${said[1]:-0} >= 2 )) && ok '案件を作ったあとの聞き取りの中で勧めた' || ng '聞き取りの前に勧めた'
+      [[ $(awk '/^## /{f = ($0 == "## 今のやり方")} f' $ankenroot/ガイド/今の状況.md) == *台帳* ]] && ok '「今のやり方」を聞いている途中だった' || ng '「今のやり方」に台帳の話がない'
       live_model=haiku live_turns=6 live_work=
       ;;
     *) ng "知らない場面: $scene" ;;
