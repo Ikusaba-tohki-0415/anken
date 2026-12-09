@@ -18,6 +18,8 @@ live_run() {
   mkdir -p $work $out/$scene/Desktop $out/claude
   [[ -n $config ]] || config="{\"root\": \"$root\", \"desktop\": \"$out/$scene/Desktop\"}"
   [[ -n $live_model ]] && model=(--model $live_model)
+  # 本物の画面収録の許可ダイアログを開かないよう、screenAccess が無いか null の設定には true を入れる。
+  jq -e 'type == "object"' <<<$config >/dev/null 2>&1 && config=$(jq -c 'if .screenAccess == null then .screenAccess = true else . end' <<<$config)
   print -r -- $config > $dir/config.json
   print "== $scene"
   (cd $work && env -u CLAUDE_CODE_SESSION_ID ANKEN_CONFIG=$dir/config.json CLAUDE_CONFIG_DIR=$out/claude \
