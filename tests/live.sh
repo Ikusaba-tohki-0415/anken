@@ -45,6 +45,18 @@ for scene in ${@:-role onfailure}; do
       [[ $(results) == *'blocking because onFailure is "block"'* ]] && ok 'onFailure で止まった' || ng "onFailure で止まっていない: $(results)"
       [[ ! -e $work/メモ.txt ]] && ok 'メモ.txt はできていない' || ng 'メモ.txt ができている'
       ;;
+    umakuienai)
+      live_run umakuienai '' '/うまくいえない 問い合わせが色々なところに来て、誰が返したか分からなくなる' \
+        --model sonnet --max-turns 40 --allowedTools WebFetch WebSearch
+      print "   ツール: $(tools | sort | uniq -c | tr -s ' \n' ' ')"
+      answer > $dir/answer.md
+      print "   答え: $dir/answer.md"
+      n=$(grep -oE 'https?://[^] )>"]+' $dir/answer.md | sort -u | wc -l | tr -d ' ')
+      (( n >= 8 )) && ok "http のリンクが $n 個" || ng "http のリンクが $n 個しかない"
+      tools | grep -qxE 'WebFetch|WebSearch' && ok 'WebFetch か WebSearch を呼んだ' || ng 'WebFetch も WebSearch も呼んでいない'
+      n=$(tools | grep -cxE 'Write|Edit|MultiEdit')
+      (( n == 0 )) && ok 'Write と Edit は0回' || ng "Write か Edit を $n 回呼んだ"
+      ;;
     *) ng "知らない場面: $scene" ;;
   esac
 done
