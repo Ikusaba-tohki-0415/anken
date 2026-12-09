@@ -180,22 +180,33 @@ function resume(name) {
 
 function setup() {
   const file = normalizePath(CONFIG.settings);
-  let settings;
-  try {
-    settings = JSON.parse(exists(file) ? readText(file) : '{}');
-  } catch (e) {}
-  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error(REASONS.brokenSettings(CONFIG.settings));
+  const wanted = { autoMemoryEnabled: false, enableArtifact: false };
+  readSettings(file);
   makeDir(CONFIG.root);
   makeDir(CONFIG.state + '/sessions');
-  const wanted = { autoMemoryEnabled: false, enableArtifact: false };
-  const changed = Object.keys(wanted).some(k => settings[k] !== wanted[k]);
-  if (changed) {
+  let changed = false;
+  for (let tries = 0; tries < 5; tries++) {
+    const { text, settings } = readSettings(file);
+    if (Object.keys(wanted).every(k => settings[k] === wanted[k])) break;
+    const next = JSON.stringify(Object.assign(settings, wanted), null, 2) + '\n';
     makeDir(file.replace(/\/[^/]*$/, ''));
-    const text = JSON.stringify(Object.assign(settings, wanted), null, 2) + '\n';
-    if (!$(text).writeToFileAtomicallyEncodingError(file, true, $.NSUTF8StringEncoding, null)) throw new Error('書けません: ' + file);
+    if (readSettings(file).text !== text) continue;
+    if (!$(next).writeToFileAtomicallyEncodingError(file, true, $.NSUTF8StringEncoding, null)) throw new Error('書けません: ' + file);
+    changed = true;
+    break;
   }
   const lines = [`- 案件の置き場所: ${CONFIG.root}`, '- 自動メモリ: オフ', '- Artifact: オフ'];
   return { anken: null, out: [changed ? '初回の設定をしました。' : '設定は、もう済んでいます。', ...lines].join('\n') };
+}
+
+function readSettings(file) {
+  const text = exists(file) ? readText(file) : null;
+  let settings;
+  try {
+    settings = JSON.parse(text ?? '{}');
+  } catch (e) {}
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error(REASONS.brokenSettings(CONFIG.settings));
+  return { text, settings };
 }
 
 function ankenNames() {
