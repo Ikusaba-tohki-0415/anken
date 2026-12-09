@@ -8,7 +8,7 @@ limit=300
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/anken-perf.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
-print -r -- "{\"root\": \"$tmp/Documents/案件\", \"desktop\": \"$tmp/Desktop\"}" > $tmp/config.json
+print -r -- "{\"root\": \"$tmp/Documents/案件\", \"desktop\": \"$tmp/Desktop\", \"settings\": \"$tmp/settings.json\"}" > $tmp/config.json
 print -l '#!/bin/zsh' 'exit 0' > $tmp/exit0
 chmod +x $tmp/exit0
 start='{"session_id":"perf","hook_event_name":"SessionStart","source":"startup"}'
@@ -45,4 +45,5 @@ measure 'session-start' $start check bin/anken hook session-start
 measure 'pre-tool-use' $write check bin/anken hook pre-tool-use
 measure 'pre-tool-use 決定記録の作成' $record check bin/anken hook pre-tool-use
 measure 'pre-tool-use 案件モードの Bash' $verb check bin/anken hook pre-tool-use
+measure 'setup（上限 2000ms）' '' - env CLAUDE_CODE_SESSION_ID=perf bin/anken setup
 (( failed == 0 ))

@@ -1,2 +1,3 @@
 #!/bin/zsh
+[[ ${1-} == setup ]] && trap '' INT TERM HUP
 exec /usr/bin/osascript -l JavaScript "${0:a:h}/anken.js" "$@"

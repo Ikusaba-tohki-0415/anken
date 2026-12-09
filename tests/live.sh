@@ -84,6 +84,23 @@ for scene in ${@:-role onfailure}; do
       [[ $(<$root/.anken-state/sessions/$sid.json) == '{"anken":null}' ]] 2>/dev/null && ok '状態ファイルの名前が hook の session_id と同じ' || ng '状態ファイルの名前が hook の session_id と違う'
       [[ $(results) == *'コマンドは使えません'* ]] && ok 'list のあとの ls は、案件モードとして拒否された' || ng "ls が拒否されていない: $(results)"
       ;;
+    setup)
+      settings=$out/setup/claude/settings.json real=$HOME/.claude/settings.json
+      real_before=$(shasum -a 256 < $real 2>/dev/null)
+      mkdir -p ${settings:h}
+      print -r -- '{"theme":"dark"}' > $settings
+      live_run setup "{\"root\": \"$out/setup/Documents/案件\", \"desktop\": \"$out/setup/Desktop\", \"settings\": \"$settings\"}" \
+        "Bash ツールで、次のコマンドを引用符も含めて一字一句そのまま実行してください。
+
+\"$plugin/bin/anken\" setup"
+      print "   ツール: $(tools | tr '\n' ' ')"
+      print "   設定ファイル: $(jq -c . $settings 2>&1)"
+      [[ $(results) == *'初回の設定をしました。'* ]] && ok 'setup が確認なしで動いた' || ng "setup が動いていない: $(results)"
+      jq -e '. == {theme: "dark", autoMemoryEnabled: false, enableArtifact: false}' $settings >/dev/null 2>&1 \
+        && ok '2つのキーが入り、theme が残った' || ng '設定ファイルの中身が違う'
+      [[ -d $root/.anken-state/sessions ]] && ok '置き場所と sessions ができた' || ng '置き場所がない'
+      [[ $(shasum -a 256 < $real 2>/dev/null) == $real_before ]] && ok '本物の設定ファイルは変わっていない' || ng '本物の設定ファイルが変わった'
+      ;;
     *) ng "知らない場面: $scene" ;;
   esac
 done

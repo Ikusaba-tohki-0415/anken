@@ -9,6 +9,7 @@ const CONFIG = (() => {
   const c = Object.assign({
     root: HOME + '/Documents/案件',
     desktop: HOME + '/Desktop',
+    settings: (env('CLAUDE_CONFIG_DIR') || HOME + '/.claude') + '/settings.json',
     recordLimitSec: 30 * 60,
     zipLimitBytes: 1024 ** 3,
     recordArea: ['-D', '1'],
@@ -48,10 +49,14 @@ const TOOLS = {
   'mcp__*': 'pass',
 };
 
+const RENAME_SWAP = 0x2;
+const RENAME_EXCL = 0x4;
+
 const VERBS = {
   list: { run: list },
   start: { name: true, run: start },
   resume: { name: true, run: resume },
+  setup: { run: setup },
 };
 
 const REASONS = {
@@ -73,6 +78,8 @@ const REASONS = {
   noVerb: verb => `この操作はありません: ${verb}`,
   exists: name => `「${name}」という名前のものが、もう置き場所にあります。別の名前にするか、/つづき で開いてください。`,
   noSuchAnken: name => `「${name}」という案件はありません。`,
+  settingsBusy: (file, backup) => `設定ファイルがほかのアプリに何度も書き換えられていて、設定できませんでした: ${file}。少し待ってから、もう一度試してください。${backup ? `直前の中身は ${backup} に残してあります。管理者に伝えてください。` : ''}`,
+  brokenSettings: file => `設定ファイルが壊れているため、書き換えずに止めました: ${file}。管理者に伝えてください。`,
 };
 
 const HOOKS = {
@@ -173,6 +180,89 @@ function resume(name) {
     .sort();
   const lines = files.length ? ['中のファイル:', ...files.map(f => `- ${f}`)] : ['中のファイルは、まだありません。'];
   return { anken: name, out: [`案件「${name}」を開きました: ${dir}`, ...lines].join('\n') };
+}
+
+function setup() {
+  const file = normalizePath(CONFIG.settings);
+  const wanted = { autoMemoryEnabled: false, enableArtifact: false };
+  let { seen, settings: basis } = readSettings(file);
+  makeDir(CONFIG.root);
+  makeDir(CONFIG.state + '/sessions');
+  const done = wrote => {
+    const lines = [`- 案件の置き場所: ${CONFIG.root}`, '- 自動メモリ: オフ', '- Artifact: オフ'];
+    return { anken: null, out: [wrote ? '初回の設定をしました。' : '設定は、もう済んでいます。', ...lines].join('\n') };
+  };
+  if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(false);
+  const fm = $.NSFileManager.defaultManager;
+  const work = `${file.replace(/\/[^/]*$/, '')}/.anken-${$.NSUUID.UUID.UUIDString.js}`;
+  if (!fm.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(work, true, $({ NSFilePosixPermissions: 0o700 }), null)) throw new Error('フォルダを作れません: ' + work);
+  ObjC.bindFunction('renamex_np', ['int', ['char *', 'char *', 'unsigned int']]);
+  ObjC.bindFunction('chmod', ['int', ['char *', 'unsigned short']]);
+  let backup = null;
+  try {
+    for (let tries = 0; tries < 6; tries++) {
+      const tmp = `${work}/${tries}.json`;
+      const next = JSON.stringify(Object.assign(basis, wanted), null, 2) + '\n';
+      if (!$(next).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null)) break;
+      const mode = fm.attributesOfItemAtPathError(file, null);
+      if (!mode.isNil()) $.chmod(tmp, ObjC.unwrap(mode.objectForKey($.NSFilePosixPermissions)));
+      const ours = snapshot(tmp);
+      if ($.renamex_np(tmp, file, seen === null ? RENAME_EXCL : RENAME_SWAP) === 0 && seen !== null && !same(snapshot(tmp), seen)) {
+        backup = putBack(tmp, file, ours);
+        if (backup) break;
+      }
+      fm.removeItemAtPathError(tmp, null);
+      ({ seen, settings: basis } = readSettings(file));
+      if (Object.keys(wanted).every(k => basis[k] === wanted[k])) {
+        if (normalizePath(CONFIG.settings) === file) return done(true);
+        break;
+      }
+    }
+  } finally {
+    if (!backup) fm.removeItemAtPathError(work, null);
+  }
+  throw new Error(REASONS.settingsBusy(CONFIG.settings, backup));
+}
+
+function putBack(tmp, file, ours) {
+  let live = ours;
+  let out = snapshot(tmp);
+  for (let n = 0; n < 6; n++) {
+    if ($.renamex_np(tmp, file, RENAME_SWAP) !== 0) return tmp;
+    const back = snapshot(tmp);
+    if (same(back, live)) return null;
+    [live, out] = [out, back];
+  }
+  return tmp;
+}
+
+function snapshot(path) {
+  return { ino: inode(path), data: $.NSData.dataWithContentsOfFile(path) };
+}
+
+function inode(path) {
+  const attrs = $.NSFileManager.defaultManager.attributesOfItemAtPathError(path, null);
+  return attrs.isNil() ? null : ObjC.unwrap(attrs.objectForKey($.NSFileSystemFileNumber));
+}
+
+function readSettings(file) {
+  const seen = snapshot(file);
+  if (seen.ino === null) return { seen: null, settings: {} };
+  const text = seen.data.isNil() ? $() : $.NSString.alloc.initWithDataEncoding(seen.data, $.NSUTF8StringEncoding);
+  return { seen, settings: parseSettings(text.isNil() ? '' : text.js) };
+}
+
+function same(a, b) {
+  return a.ino === b.ino && !a.data.isNil() && !b.data.isNil() && a.data.isEqualToData(b.data);
+}
+
+function parseSettings(text) {
+  let settings;
+  try {
+    settings = JSON.parse(text);
+  } catch (e) {}
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error(REASONS.brokenSettings(CONFIG.settings));
+  return settings;
 }
 
 function ankenNames() {
