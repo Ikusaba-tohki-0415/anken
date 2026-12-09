@@ -686,5 +686,23 @@
     "expect": {
       "decision": "allow"
     }
+  },
+  {
+    "name": "拒否: session_id のない入力は、状態ファイルを探さずに拒否する",
+    "files": {
+      "{root}/.anken-state/sessions/undefined.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "input": {
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/理想.md",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "エラーが起きた"
+    }
   }
 ]

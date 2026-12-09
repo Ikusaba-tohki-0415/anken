@@ -107,7 +107,7 @@ function nextRecord(dir, rel) {
 }
 
 function readState(sessionId) {
-  if (!/^[\w-]+$/.test(sessionId)) throw new Error('session_id がありません');
+  if (typeof sessionId !== 'string' || !/^[\w-]+$/.test(sessionId)) throw new Error('session_id がありません');
   const file = `${CONFIG.state}/sessions/${sessionId}.json`;
   return exists(file) ? JSON.parse(readText(file)) : null;
 }
