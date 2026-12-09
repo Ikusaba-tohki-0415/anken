@@ -193,38 +193,40 @@ function setup() {
     return { anken: null, out: [wrote ? '初回の設定をしました。' : '設定は、もう済んでいます。', ...lines].join('\n') };
   };
   if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(false);
-  makeDir(file.replace(/\/[^/]*$/, ''));
   const fm = $.NSFileManager.defaultManager;
-  const id = $.NSUUID.UUID.UUIDString.js;
+  const work = `${file.replace(/\/[^/]*$/, '')}/.anken-${$.NSUUID.UUID.UUIDString.js}`;
+  if (!fm.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(work, true, $({ NSFilePosixPermissions: 0o700 }), null)) throw new Error('フォルダを作れません: ' + work);
   ObjC.bindFunction('renamex_np', ['int', ['char *', 'char *', 'unsigned int']]);
   ObjC.bindFunction('chmod', ['int', ['char *', 'unsigned short']]);
   let backup = null;
-  for (let tries = 0; tries < 6; tries++) {
-    const tmp = `${file}.anken-${id}-${tries}`;
-    const next = JSON.stringify(Object.assign(basis, wanted), null, 2) + '\n';
-    if (!$(next).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null)) throw new Error(REASONS.settingsBusy(CONFIG.settings, backup));
-    const mode = fm.attributesOfItemAtPathError(backup || file, null);
-    if (!mode.isNil()) $.chmod(tmp, ObjC.unwrap(mode.objectForKey($.NSFilePosixPermissions)));
-    if ($.renamex_np(tmp, file, expect === null ? RENAME_EXCL : RENAME_SWAP) !== 0) {
-      fm.removeItemAtPathError(tmp, null);
-      ({ text: expect, settings: basis } = readSettings(file));
-      continue;
-    }
-    if (backup) fm.removeItemAtPathError(backup, null);
-    backup = null;
-    if (expect === null || readText(tmp) === expect) {
-      fm.removeItemAtPathError(tmp, null);
-      ({ text: expect, settings: basis } = readSettings(file));
-      if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(true);
-      continue;
-    }
-    backup = tmp;
-    try {
+  try {
+    for (let tries = 0; tries < 6; tries++) {
+      const tmp = `${work}/${tries}.json`;
+      const next = JSON.stringify(Object.assign(basis, wanted), null, 2) + '\n';
+      if (!$(next).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null)) break;
+      const mode = fm.attributesOfItemAtPathError(backup || file, null);
+      if (!mode.isNil()) $.chmod(tmp, ObjC.unwrap(mode.objectForKey($.NSFilePosixPermissions)));
+      if ($.renamex_np(tmp, file, expect === null ? RENAME_EXCL : RENAME_SWAP) !== 0) {
+        fm.removeItemAtPathError(tmp, null);
+        ({ text: expect, settings: basis } = readSettings(file));
+        continue;
+      }
+      if (backup) fm.removeItemAtPathError(backup, null);
+      backup = null;
+      if (expect === null || readText(tmp) === expect) {
+        fm.removeItemAtPathError(tmp, null);
+        ({ text: expect, settings: basis } = readSettings(file));
+        if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(true);
+        continue;
+      }
+      backup = tmp;
       basis = parseSettings(readText(tmp));
-    } catch (e) {
-      throw new Error(REASONS.settingsBusy(CONFIG.settings, backup));
+      expect = next;
     }
-    expect = next;
+  } catch (e) {
+    if (!backup) throw e;
+  } finally {
+    if (!backup) fm.removeItemAtPathError(work, null);
   }
   throw new Error(REASONS.settingsBusy(CONFIG.settings, backup));
 }
