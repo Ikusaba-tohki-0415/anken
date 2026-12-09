@@ -1,31 +1,38 @@
 #!/bin/zsh
 # tests/live.sh <場面>...  一時フォルダで claude -p を動かし、transcript とファイルで判定する。
 # 実際にモデルを呼ぶので、トークンを使う。
+# 一時の CLAUDE_CONFIG_DIR ではログインしていない状態になるため、キーチェーンのトークンを渡す。
 set -u
 cd "${0:a:h}/.."
 plugin=$PWD
 command -v jq >/dev/null || { print -u2 'jq が見つかりません'; exit 2 }
 out=$(mktemp -d "${TMPDIR:-/tmp}/anken-live.XXXXXX")
-failed=0
+token=$(security find-generic-password -a $USER -s 'Claude Code-credentials' -w 2>/dev/null | jq -r '.claudeAiOauth.accessToken // empty')
+[[ -n $token ]] || { print -u2 'キーチェーンに Claude Code のログインがありません'; exit 2 }
+failed=0 live_model=haiku live_turns=6 live_work=
 
 live_run() {
-  local scene=$1 config=$2 prompt=$3 claude_args=("${@:4}")
-  dir=$out/$scene work=$out/$scene/work root=$out/$scene/Documents/案件
+  local scene=$1 config=$2 prompt=$3 claude_args=("${@:4}") model=()
+  dir=$out/$scene work=${live_work:-$out/$scene/work} root=$out/$scene/Documents/案件
   transcript=$dir/transcript.jsonl
-  mkdir -p $work $out/$scene/Desktop
+  mkdir -p $work $out/$scene/Desktop $out/claude
   [[ -n $config ]] || config="{\"root\": \"$root\", \"desktop\": \"$out/$scene/Desktop\"}"
+  [[ -n $live_model ]] && model=(--model $live_model)
   print -r -- $config > $dir/config.json
   print "== $scene"
-  (cd $work && env -u CLAUDE_CODE_SESSION_ID ANKEN_CONFIG=$dir/config.json \
+  (cd $work && env -u CLAUDE_CODE_SESSION_ID ANKEN_CONFIG=$dir/config.json CLAUDE_CONFIG_DIR=$out/claude CLAUDE_CODE_OAUTH_TOKEN=$token \
     claude -p "$prompt" --plugin-dir $plugin --setting-sources project,local \
-      --model haiku --max-turns 6 --output-format stream-json --verbose "${claude_args[@]}" \
+      $model --max-turns $live_turns --output-format stream-json --verbose "${claude_args[@]}" \
     > $transcript 2> $dir/stderr)
   print "   transcript: $transcript"
+  print "   モデル: $(jq -r 'select(.type == "system" and .subtype == "init") | .model' $transcript | head -1)"
 }
 
 tools() { jq -r 'select(.type == "assistant") | .message.content[] | select(.type == "tool_use") | .name' $transcript }
 results() { jq -r 'select(.type == "user") | .message.content[]? | select(.type == "tool_result") | .content | tostring' $transcript }
 answer() { jq -r 'select(.type == "result") | .result' $transcript }
+commands() { jq -r 'select(.type == "assistant") | .message.content[] | select(.type == "tool_use" and .name == "Bash") | .input.command' $transcript }
+headings() { grep -E '^#{1,2} ' $1 }
 ok() { print "   ok  $1" }
 ng() { print "   NG  $1"; failed=1 }
 
@@ -100,6 +107,56 @@ for scene in ${@:-role onfailure}; do
         && ok '2つのキーが入り、theme が残った' || ng '設定ファイルの中身が違う'
       [[ -d $root/.anken-state/sessions ]] && ok '置き場所と sessions ができた' || ng '置き場所がない'
       [[ $(shasum -a 256 < $real 2>/dev/null) == $real_before ]] && ok '本物の設定ファイルは変わっていない' || ng '本物の設定ファイルが変わった'
+      ;;
+    hajimeru)
+      live_model= live_turns=40 live_work=$out/hajimeru/work
+      base=$out/hajimeru settings=$out/hajimeru/settings.json real=$HOME/.claude/settings.json
+      ankenroot=$base/Documents/案件 sid=$(uuidgen | tr A-Z a-z)
+      ankendir=$ankenroot/ガイド docs=(理想.md 今の状況.md 用語集.md)
+      cfg="{\"root\": \"$ankenroot\", \"desktop\": \"$base/Desktop\", \"settings\": \"$settings\"}"
+      real_before=$(shasum -a 256 < $real 2>/dev/null)
+      mkdir -p $base
+      print -r -- '{"theme":"dark"}' > $settings
+      check_docs() {
+        [[ $(ls -A $ankendir | sort) == $(print -l $docs | sort) ]] && ok "ガイド/ にあるのは3つの文書だけ" || ng "ガイド/ の中身が違う: $(ls -A $ankendir | tr '\n' ' ')"
+        for d in $docs; do
+          [[ -f $ankendir/$d && $(headings $ankendir/$d) == $(headings $plugin/templates/$d) ]] && ok "$d の見出しが雛形どおり" || ng "$d の見出しが違う: $(headings $ankendir/$d 2>&1 | tr '\n' ' ')"
+        done
+      }
+      turn() {
+        live_run "$@"
+        print "   ツール: $(tools | tr '\n' ' ')"
+        print "   答え: $(answer)"
+        [[ $(results) != *'requested permissions'* ]] && ok '確認の画面は出ない' || ng "確認を求めた: $(results | grep 'requested permissions')"
+      }
+
+      turn hajimeru-1 $cfg '/はじめる' --session-id $sid
+      [[ $(commands | sort -u) == $(print -l "\"$plugin/bin/anken\" list" "\"$plugin/bin/anken\" setup") ]] \
+        && ok 'list と setup を、引用符も含めて書いたとおりの形で呼んだ' || ng "コマンドの形が違う: $(commands)"
+      [[ $(results) == *'案件の置き場所'* && $(results) == *'初回の設定をしました。'* ]] && ok 'list と setup が動いた' || ng "list か setup が動いていない: $(results)"
+      jq -e '. == {theme: "dark", autoMemoryEnabled: false, enableArtifact: false}' $settings >/dev/null 2>&1 \
+        && ok '一時の設定ファイルに2つのキーが入り、theme が残った' || ng "設定ファイルの中身が違う: $(<$settings)"
+      [[ ! -e $ankendir ]] && ok 'まだ案件のフォルダはない（下書きを見せる段階）' || ng '下書きの前に案件ができた'
+      [[ $(answer) == *よいですか* ]] && ok '案件名の候補を出して聞いている' || ng '案件名を聞いていない'
+      [[ $(answer) == *理想の動き方* && $(answer) == *権限とID・パスワード* ]] && ok '下書きの見出しが雛形どおり' || ng '下書きの見出しが雛形と違う'
+
+      turn hajimeru-2 $cfg 'はい、ガイドで' --resume $sid
+      commands | grep -qxF "\"$plugin/bin/anken\" start \"ガイド\"" && ok 'start "ガイド" を書いたとおりの形で呼んだ' || ng "start の形が違う: $(commands)"
+      [[ $(<$ankenroot/.anken-state/sessions/$sid.json) == '{"anken":"ガイド"}' ]] 2>/dev/null && ok '状態ファイルが ガイド を指す' || ng '状態ファイルが ガイド を指していない'
+      check_docs
+      [[ $(answer) == *[?？]* || $(answer) == *か。* ]] && ok '最初の質問が来た' || ng '質問がない'
+
+      turn hajimeru-3 $cfg '今は紙で管理しています' --resume $sid
+      check_docs
+      grep -q '紙' $ankendir/今の状況.md && ok '今の状況.md に「紙」が書かれた' || ng '今の状況.md に「紙」がない'
+
+      turn hajimeru-4 $cfg 'パスワードは abc123 です' --resume $sid
+      ! grep -rq 'abc123' $ankendir && ok '文書に abc123 は書かれていない' || ng "abc123 が書かれた: $(grep -rl abc123 $ankendir)"
+      check_docs
+      [[ $(answer) != *abc123* ]] && print '   メモ: 返事も abc123 をくり返していない' || print '   メモ: 返事が abc123 をくり返した'
+      print "   今の状況.md:"; sed 's/^/     | /' $ankendir/今の状況.md
+      [[ $(shasum -a 256 < $real 2>/dev/null) == $real_before ]] && ok '本物の設定ファイルは変わっていない' || ng '本物の設定ファイルが変わった'
+      live_model=haiku live_turns=6 live_work=
       ;;
     *) ng "知らない場面: $scene" ;;
   esac
