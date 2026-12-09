@@ -136,6 +136,7 @@ function judgePath(tool_name, path, state) {
   const root = normalizePath(CONFIG.root);
   const dir = state && state.anken && root + '/' + state.anken.normalize('NFC');
   if (tool_name === 'Read') {
+    if (state && inside(path, normalizePath(PLUGIN))) return ALLOW;
     if (!state || !inside(path, root)) return null;
     if (!dir) return deny(REASONS.noAnken);
     return inside(path, dir) ? ALLOW : deny(REASONS.otherAnken);
