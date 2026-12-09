@@ -157,8 +157,10 @@ function list() {
 
 function start(name) {
   const dir = CONFIG.root + '/' + name;
-  if (exists(dir)) throw new Error(REASONS.exists(name));
-  makeDir(dir);
+  makeDir(CONFIG.root);
+  if (!$.NSFileManager.defaultManager.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(dir, false, $(), null)) {
+    throw new Error(exists(dir) ? REASONS.exists(name) : 'フォルダを作れません: ' + dir);
+  }
   return { anken: name, out: `案件「${name}」を作りました: ${dir}`, undo: () => $.NSFileManager.defaultManager.removeItemAtPathError(dir, null) };
 }
 
@@ -178,7 +180,7 @@ function ankenNames() {
 }
 
 function validName(name = '') {
-  const ok = name !== '' && !name.startsWith('.') && !/[/\\"'`$;&|\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name) && [...name.normalize('NFC')].length <= 40;
+  const ok = name !== '' && !name.startsWith('.') && !/[/\\"'`$;&|\p{Cc}\p{Zl}\p{Zp}]|[^\P{Cf}\u200D]/u.test(name) && [...name.normalize('NFC')].length <= 40;
   return ok ? name.normalize('NFC') : null;
 }
 

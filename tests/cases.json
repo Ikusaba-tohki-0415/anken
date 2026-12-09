@@ -1686,5 +1686,36 @@
         "{root}/a b": null
       }
     }
+  },
+  {
+    "name": "start: ゼロ幅接合子（U+200D）を含む絵文字の名前を作れる",
+    "args": [
+      "start",
+      "👩‍💻"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "expect": {
+      "after": {
+        "{root}/👩‍💻/": "",
+        "{root}/.anken-state/sessions/s1.json": {
+          "anken": "👩‍💻"
+        }
+      }
+    }
+  },
+  {
+    "name": "拒否: 名前に U+200B（ゼロ幅スペース）を含む",
+    "args": [
+      "start",
+      "a​b"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "expect": {
+      "exit": 1
+    }
   }
 ]
