@@ -201,13 +201,14 @@ function startRecording(state, name) {
   const raw = `${CONFIG.state}/recording-${Date.now()}.mov`;
   const args = [WATCHDOG, CONFIG.recordLimitSec, RECORDER, '-v', ...CONFIG.recordArea, '-k', '-C', '-x', raw];
   const [pid, watchdogPid] = exec('/bin/zsh', '-c', LAUNCH, 'anken', ...args).out.split(' ').map(Number);
+  writeJSON(recordingFile(), { pid, watchdogPid, anken: state.anken, name, raw, startedAt: new Date().toISOString() });
   delay(0.5);
   if (!recording(pid, raw)) {
     stopWatchdog(watchdogPid, pid);
     removeFile(raw);
+    removeFile(recordingFile());
     throw new Error(REASONS.recordFailed);
   }
-  writeJSON(recordingFile(), { pid, watchdogPid, anken: state.anken, name, raw, startedAt: new Date().toISOString() });
   return { out: `${saved}「${name}」の録画を始めました。` };
 }
 
@@ -229,12 +230,14 @@ function locked(work) {
 function takeLock(lock) {
   ObjC.bindFunction('renamex_np', ['int', ['char *', 'char *', 'unsigned int']]);
   const me = String($.NSProcessInfo.processInfo.processIdentifier);
-  for (let tries = 0; tries < 2; tries++) {
+  for (let tries = 0; tries < 3; tries++) {
     const tmp = `${lock}.${me}`;
     $(me).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null);
     if ($.renamex_np(tmp, lock, 0x4) === 0) return true;
     removeFile(tmp);
-    const owner = exists(lock) ? readText(lock).trim() : '';
+    const text = $.NSString.stringWithContentsOfFileEncodingError(lock, $.NSUTF8StringEncoding, null);
+    if (text.isNil()) continue;
+    const owner = text.js.trim();
     if (/^\d+$/.test(owner) && /osascript$/.test(exec('/bin/ps', '-o', 'comm=', '-p', owner).out)) return false;
     removeFile(lock);
   }

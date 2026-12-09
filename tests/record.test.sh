@@ -10,6 +10,7 @@ sleepers=()
 cleanup() {
   for f in $base/*/root/.anken-state/recording.json(N); do kill -INT $(jq -r .pid $f) 2>/dev/null; kill $(jq -r .watchdogPid $f) 2>/dev/null; done
   kill $sleepers 2>/dev/null
+  pkill -f "anken-watchdog .*$base/"
   rm -rf $base
 }
 trap cleanup EXIT
