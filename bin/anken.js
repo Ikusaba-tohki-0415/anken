@@ -75,9 +75,14 @@ function deny(reason) {
 
 function judge({ session_id, tool_name, tool_input, cwd }) {
   if (TOOLS[tool_name] !== 'path') return null;
-  const path = normalizePath(tool_input.file_path || tool_input.notebook_path, cwd);
-  if (!path) return deny(REASONS.unclearPath);
+  const paths = targets(tool_input.file_path || tool_input.notebook_path, cwd);
+  if (!paths) return deny(REASONS.unclearPath);
   const state = readState(session_id);
+  const verdicts = paths.map(path => judgePath(tool_name, path, state));
+  return verdicts.find(v => v && v !== ALLOW) || (verdicts.includes(null) ? null : ALLOW);
+}
+
+function judgePath(tool_name, path, state) {
   const root = normalizePath(CONFIG.root);
   const dir = state && state.anken && root + '/' + state.anken.normalize('NFC');
   if (tool_name === 'Read') {
@@ -107,11 +112,18 @@ function readState(sessionId) {
   return exists(file) ? JSON.parse(readText(file)) : null;
 }
 
-function normalizePath(path, cwd) {
+function targets(path, cwd) {
   const abs = path.replace(/^~(?=\/|$)/, HOME);
   const parts = (abs.startsWith('/') ? abs : cwd + '/' + abs).split('/');
   const physical = resolve(parts);
-  return physical === resolve(fold(parts)) ? physical : null;
+  const folded = fold(parts);
+  if (physical !== resolve(folded)) return null;
+  const name = folded.pop();
+  return name ? [physical, resolve(folded).replace(/\/$/, '') + '/' + name.normalize('NFC')] : [physical];
+}
+
+function normalizePath(path) {
+  return resolve(path.replace(/^~(?=\/|$)/, HOME).split('/'));
 }
 
 function fold(parts) {

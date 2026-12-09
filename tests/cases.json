@@ -624,5 +624,67 @@
     "expect": {
       "decision": "deny"
     }
+  },
+  {
+    "name": "拒否: 案件モードでないとき、置き場所の中のリンク（行き先は外）への書き込み",
+    "files": {
+      "{root}/ガイド/": "",
+      "{tmp}/out/": ""
+    },
+    "links": {
+      "{root}/ガイド/x.md": "{tmp}/out/y.md"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/x.md"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "案件の置き場所とプラグインのフォルダには"
+    }
+  },
+  {
+    "name": "拒否: 案件モードで、案件の外のリンク（行き先は 理想.md）への書き込み",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "links": {
+      "{tmp}/link.md": "{root}/ガイド/理想.md"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{tmp}/link.md"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "の中にだけ書けます"
+    }
+  },
+  {
+    "name": "許可: 案件の外のフォルダのリンク経由で、今の案件の 理想.md を書く",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "links": {
+      "{tmp}/dirlink": "{root}/ガイド"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{tmp}/dirlink/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
   }
 ]
