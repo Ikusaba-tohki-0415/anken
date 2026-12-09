@@ -27,7 +27,7 @@ anken() { env -u CLAUDE_PLUGIN_ROOT ANKEN_CONFIG=$tmp/config.json CLAUDE_CODE_SE
 alive() { kill -0 $1 2>/dev/null }
 recorders() { pgrep -f "^/usr/sbin/screencapture .*$state/recording-" | wc -l | tr -d ' ' }
 videos() { print -r -- $(ls $root/ガイド/作業動画 2>/dev/null) }
-leftovers() { ls $state | grep -v '^sessions$' }
+leftovers() { ls $state | grep -vx -e sessions -e record.lock }
 ok() { print -r "   ok  $1"; (( ++pass )) }
 ng() { print -r "   NG  $1"; (( ++fail )) }
 seconds() {

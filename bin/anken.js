@@ -183,6 +183,8 @@ function resume(name) {
   return { anken: name, out: [`案件「${name}」を開きました: ${dir}`, ...lines].join('\n') };
 }
 
+const LOCK_EX = 2;
+const LOCK_NB = 4;
 const RECORDER = '/usr/sbin/screencapture';
 const LAUNCH = 'nohup "${@:3}" </dev/null >/dev/null 2>&1 & rec=$!; disown; nohup /bin/zsh -c "$1" anken-watchdog $rec $2 "${@[-1]}" </dev/null >/dev/null 2>&1 & print $rec $!; disown';
 const WATCHDOG = 'zmodload zsh/zselect; zselect -t $(( $2 * 100 )); [[ $(ps -o comm= -p $1) == */screencapture && $(ps -ww -o args= -p $1) == *"/${3:t}" ]] && kill -INT $1';
@@ -219,29 +221,15 @@ function recordStop() {
 function locked(work) {
   makeDir(CONFIG.state);
   const lock = `${CONFIG.state}/record.lock`;
-  if (!takeLock(lock)) return { out: REASONS.recordBusy };
+  if (!exists(lock)) $.NSData.data.writeToFileAtomically(lock, false);
+  const handle = $.NSFileHandle.fileHandleForUpdatingAtPath(lock);
+  ObjC.bindFunction('flock', ['int', ['int', 'int']]);
+  if (handle.isNil() || $.flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) !== 0) return { out: REASONS.recordBusy };
   try {
     return work();
   } finally {
-    removeFile(lock);
+    handle.closeFile;
   }
-}
-
-function takeLock(lock) {
-  ObjC.bindFunction('renamex_np', ['int', ['char *', 'char *', 'unsigned int']]);
-  const me = String($.NSProcessInfo.processInfo.processIdentifier);
-  for (let tries = 0; tries < 3; tries++) {
-    const tmp = `${lock}.${me}`;
-    $(me).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null);
-    if ($.renamex_np(tmp, lock, 0x4) === 0) return true;
-    removeFile(tmp);
-    const text = $.NSString.stringWithContentsOfFileEncodingError(lock, $.NSUTF8StringEncoding, null);
-    if (text.isNil()) continue;
-    const owner = text.js.trim();
-    if (/^\d+$/.test(owner) && /osascript$/.test(exec('/bin/ps', '-o', 'comm=', '-p', owner).out)) return false;
-    removeFile(lock);
-  }
-  return false;
 }
 
 function stopRecording() {
