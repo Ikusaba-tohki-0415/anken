@@ -206,8 +206,9 @@ function setup() {
       if (!$(next).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null)) break;
       const mode = fm.attributesOfItemAtPathError(file, null);
       if (!mode.isNil()) $.chmod(tmp, ObjC.unwrap(mode.objectForKey($.NSFilePosixPermissions)));
+      const ours = inode(tmp);
       if ($.renamex_np(tmp, file, expect === null ? RENAME_EXCL : RENAME_SWAP) === 0 && expect !== null && readText(tmp) !== expect) {
-        backup = putBack(tmp, file, next);
+        backup = putBack(tmp, file, ours);
         if (backup) break;
       }
       fm.removeItemAtPathError(tmp, null);
@@ -222,14 +223,19 @@ function setup() {
 
 function putBack(tmp, file, ours) {
   let live = ours;
-  let out = readText(tmp);
+  let out = inode(tmp);
   for (let n = 0; n < 6; n++) {
     if ($.renamex_np(tmp, file, RENAME_SWAP) !== 0) return tmp;
-    const back = readText(tmp);
+    const back = inode(tmp);
     if (back === live) return null;
     [live, out] = [out, back];
   }
   return tmp;
+}
+
+function inode(path) {
+  const attrs = $.NSFileManager.defaultManager.attributesOfItemAtPathError(path, null);
+  return attrs.isNil() ? null : ObjC.unwrap(attrs.objectForKey($.NSFileSystemFileNumber));
 }
 
 function readSettings(file) {
