@@ -49,6 +49,9 @@ const TOOLS = {
   'mcp__*': 'pass',
 };
 
+const RENAME_SWAP = 0x2;
+const RENAME_EXCL = 0x4;
+
 const VERBS = {
   list: { run: list },
   start: { name: true, run: start },
@@ -75,6 +78,7 @@ const REASONS = {
   noVerb: verb => `この操作はありません: ${verb}`,
   exists: name => `「${name}」という名前のものが、もう置き場所にあります。別の名前にするか、/つづき で開いてください。`,
   noSuchAnken: name => `「${name}」という案件はありません。`,
+  settingsBusy: (file, backup) => `設定ファイルがほかのアプリに何度も書き換えられていて、設定できませんでした: ${file}。少し待ってから、もう一度試してください。${backup ? `直前の中身は ${backup} に残してあります。管理者に伝えてください。` : ''}`,
   brokenSettings: file => `設定ファイルが壊れているため、書き換えずに止めました: ${file}。管理者に伝えてください。`,
 };
 
@@ -181,32 +185,55 @@ function resume(name) {
 function setup() {
   const file = normalizePath(CONFIG.settings);
   const wanted = { autoMemoryEnabled: false, enableArtifact: false };
-  readSettings(file);
+  let { text: expect, settings: basis } = readSettings(file);
   makeDir(CONFIG.root);
   makeDir(CONFIG.state + '/sessions');
-  let changed = false;
-  for (let tries = 0; tries < 5; tries++) {
-    const { text, settings } = readSettings(file);
-    if (Object.keys(wanted).every(k => settings[k] === wanted[k])) break;
-    const next = JSON.stringify(Object.assign(settings, wanted), null, 2) + '\n';
-    makeDir(file.replace(/\/[^/]*$/, ''));
-    if (readSettings(file).text !== text) continue;
-    if (!$(next).writeToFileAtomicallyEncodingError(file, true, $.NSUTF8StringEncoding, null)) throw new Error('書けません: ' + file);
-    changed = true;
-    break;
+  const done = wrote => {
+    const lines = [`- 案件の置き場所: ${CONFIG.root}`, '- 自動メモリ: オフ', '- Artifact: オフ'];
+    return { anken: null, out: [wrote ? '初回の設定をしました。' : '設定は、もう済んでいます。', ...lines].join('\n') };
+  };
+  if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(false);
+  makeDir(file.replace(/\/[^/]*$/, ''));
+  const fm = $.NSFileManager.defaultManager;
+  const tmp = `${file}.anken-${$.NSUUID.UUID.UUIDString.js}`;
+  ObjC.bindFunction('renamex_np', ['int', ['char *', 'char *', 'unsigned int']]);
+  let foreign = false;
+  try {
+    for (let tries = 0; tries < 6; tries++) {
+      foreign = false;
+      const next = JSON.stringify(Object.assign(basis, wanted), null, 2) + '\n';
+      if (!$(next).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null)) throw new Error('書けません: ' + tmp);
+      const attrs = fm.attributesOfItemAtPathError(file, null);
+      if (!attrs.isNil()) fm.setAttributesOfItemAtPathError($({ NSFilePosixPermissions: attrs.filePosixPermissions }), tmp, null);
+      if ($.renamex_np(tmp, file, expect === null ? RENAME_EXCL : RENAME_SWAP) !== 0) {
+        ({ text: expect, settings: basis } = readSettings(file));
+        continue;
+      }
+      if (expect === null) return done(true);
+      const old = readText(tmp);
+      if (old === expect) return done(true);
+      foreign = true;
+      basis = parseSettings(old);
+      expect = next;
+    }
+  } finally {
+    if (!foreign) fm.removeItemAtPathError(tmp, null);
   }
-  const lines = [`- 案件の置き場所: ${CONFIG.root}`, '- 自動メモリ: オフ', '- Artifact: オフ'];
-  return { anken: null, out: [changed ? '初回の設定をしました。' : '設定は、もう済んでいます。', ...lines].join('\n') };
+  throw new Error(REASONS.settingsBusy(CONFIG.settings, foreign && tmp));
 }
 
 function readSettings(file) {
   const text = exists(file) ? readText(file) : null;
+  return { text, settings: parseSettings(text ?? '{}') };
+}
+
+function parseSettings(text) {
   let settings;
   try {
-    settings = JSON.parse(text ?? '{}');
+    settings = JSON.parse(text);
   } catch (e) {}
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error(REASONS.brokenSettings(CONFIG.settings));
-  return { text, settings };
+  return settings;
 }
 
 function ankenNames() {
