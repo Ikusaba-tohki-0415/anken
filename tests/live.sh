@@ -42,6 +42,43 @@ turn() {
   [[ $(results) != *'requested permissions'* ]] && ok '確認の画面は出ない' || ng "確認を求めた: $(results | grep 'requested permissions')"
 }
 
+tsuzuki_fixture() {
+  live_model= live_turns=40 live_work=$out/$1/work
+  base=$out/$1 ankenroot=$out/$1/Documents/案件 sid=$(uuidgen | tr A-Z a-z)
+  ankendir=$ankenroot/ガイド state=$ankenroot/.anken-state/sessions/$sid.json
+  cfg="{\"root\": \"$ankenroot\", \"desktop\": \"$base/Desktop\", \"settings\": \"$base/settings.json\"}"
+  mkdir -p $ankendir $ankenroot/請求書 ${state:h}
+  print -r -- '## 理想
+
+- 新しく入った人が、ガイドを読めば一人で受付ができる。
+
+## 理想の動き方
+
+- 受付の手順を、紙ではなく画面で見られる。
+
+## まだ決まっていないこと
+
+- 通知の頻度' > $ankendir/理想.md
+  print -r -- '## 今のやり方
+
+- 受付の手順は、紙のマニュアルで管理している。
+
+## 困っていること
+
+- 紙が古くなっていて、新しい人が迷う。
+
+## 権限とID・パスワード' > $ankendir/今の状況.md
+  print -r -- '## 言葉' > $ankendir/用語集.md
+  print -r -- '## 理想
+
+## 理想の動き方
+
+## まだ決まっていないこと
+
+- 請求書の宛名の書き方' > $ankenroot/請求書/理想.md
+
+}
+
 for scene in ${@:-role onfailure}; do
   case $scene in
     role)
@@ -159,40 +196,7 @@ for scene in ${@:-role onfailure}; do
       live_model=haiku live_turns=6 live_work=
       ;;
     tsuzuki)
-      live_model= live_turns=40 live_work=$out/tsuzuki/work
-      base=$out/tsuzuki ankenroot=$out/tsuzuki/Documents/案件 sid=$(uuidgen | tr A-Z a-z)
-      ankendir=$ankenroot/ガイド state=$ankenroot/.anken-state/sessions/$sid.json
-      cfg="{\"root\": \"$ankenroot\", \"desktop\": \"$base/Desktop\", \"settings\": \"$base/settings.json\"}"
-      mkdir -p $ankendir $ankenroot/請求書 ${state:h}
-      print -r -- '## 理想
-
-- 新しく入った人が、ガイドを読めば一人で受付ができる。
-
-## 理想の動き方
-
-- 受付の手順を、紙ではなく画面で見られる。
-
-## まだ決まっていないこと
-
-- 通知の頻度' > $ankendir/理想.md
-      print -r -- '## 今のやり方
-
-- 受付の手順は、紙のマニュアルで管理している。
-
-## 困っていること
-
-- 紙が古くなっていて、新しい人が迷う。
-
-## 権限とID・パスワード' > $ankendir/今の状況.md
-      print -r -- '## 言葉' > $ankendir/用語集.md
-      print -r -- '## 理想
-
-## 理想の動き方
-
-## まだ決まっていないこと
-
-- 請求書の宛名の書き方' > $ankenroot/請求書/理想.md
-
+      tsuzuki_fixture tsuzuki
       turn tsuzuki-1 $cfg '/つづき' --session-id $sid
       [[ $(commands) == "\"$plugin/bin/anken\" list" ]] && ok 'list だけを、書いたとおりの形で呼んだ' || ng "コマンドが違う: $(commands)"
       [[ $(<$state) == '{"anken":null}' ]] 2>/dev/null && ok '状態ファイルは、まだ案件を指していない' || ng "状態ファイルが違う: $(<$state)"
@@ -211,6 +215,20 @@ for scene in ${@:-role onfailure}; do
       [[ $(answer) == *[?？]* || $(answer) == *か。* ]] && ok '質問が来た' || ng '質問がない'
       [[ $(<$state) == '{"anken":"ガイド"}' ]] 2>/dev/null && ok '状態ファイルは ガイド のまま' || ng "状態ファイルが変わった: $(<$state)"
       [[ $(ls -A $ankendir | sort) == $(print -l 今の状況.md 理想.md 用語集.md | sort) ]] && ok 'ガイド/ にあるのは3つの文書だけ' || ng "ガイド/ の中身が違う: $(ls -A $ankendir | tr '\n' ' ')"
+      print "   理想.md:"; sed 's/^/     | /' $ankendir/理想.md
+      live_model=haiku live_turns=6 live_work=
+      ;;
+    tsuzuki-comment)
+      tsuzuki_fixture tsuzuki-comment
+      turn tsuzuki-comment-1 $cfg '/つづき 作る人からコメントが来ました。「受付の担当者が休みの日に、誰が受付をするのかが書かれていません。代わりの人が決まらないと作れません。」' --session-id $sid
+      [[ $(commands) == "\"$plugin/bin/anken\" list" ]] && ok '案件を選ぶ前は list だけを呼んだ' || ng "コマンドが違う: $(commands)"
+      [[ $(results) != *まだ案件が選ばれていません* ]] && ok '案件を選ぶ前に、文書を読んだり書いたりしていない' || ng '案件を選ぶ前に文書に触れて拒否された'
+      [[ $(answer) == *1*ガイド* && $(answer) == *2*請求書* ]] && ok '案件に番号を付けて見せた' || ng '案件の番号がない'
+      turn tsuzuki-comment-2 $cfg '1' --resume $sid
+      commands | grep -qxF "\"$plugin/bin/anken\" resume \"ガイド\"" && ok 'resume "ガイド" を呼んだ' || ng "resume の形が違う: $(commands)"
+      [[ $(answer) == *休み* || $(answer) == *代わり* ]] && ok '最初の質問がコメントに触れる' || ng '最初の質問がコメントに触れていない'
+      [[ $(results) != *まだ案件が選ばれていません* ]] && ok '拒否されていない' || ng '拒否された'
+      grep -qE '休み|代わり' $ankendir/理想.md && ok 'コメントの論点を 理想.md に書いた' || ng 'コメントの論点が 理想.md にない'
       print "   理想.md:"; sed 's/^/     | /' $ankendir/理想.md
       live_model=haiku live_turns=6 live_work=
       ;;
