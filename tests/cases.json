@@ -1,24 +1,690 @@
 [
   {
     "name": "SessionStart は role.md の全文を返す",
-    "args": ["hook", "session-start"],
-    "input": { "session_id": "s1", "hook_event_name": "SessionStart", "source": "startup" },
-    "expect": { "contextFile": "{plugin}/prompts/role.md" }
+    "args": [
+      "hook",
+      "session-start"
+    ],
+    "input": {
+      "session_id": "s1",
+      "hook_event_name": "SessionStart",
+      "source": "startup"
+    },
+    "expect": {
+      "contextFile": "{plugin}/prompts/role.md"
+    }
+  },
+  {
+    "name": "SessionStart は案件フォルダに置けるファイルの一覧を返す",
+    "args": [
+      "hook",
+      "session-start"
+    ],
+    "input": {
+      "session_id": "s1",
+      "hook_event_name": "SessionStart",
+      "source": "startup"
+    },
+    "expect": {
+      "context": "- 決定記録/0001-<決めたことの題>.md（番号は、今ある最大の番号に1を足す）\n- 作業動画/<作業名>.mov（録画で作られる。AI は書かない）"
+    }
   },
   {
     "name": "壊れた JSON を pre-tool-use に渡すと拒否する",
     "input": "{\"tool_name\": \"Write\", ",
-    "expect": { "decision": "deny", "reason": "エラーが起きた" }
-  },
-  {
-    "name": "正しい入力の pre-tool-use は何も言わずに通す",
-    "input": { "session_id": "s1", "tool_name": "Write", "tool_input": { "file_path": "{tmp}/a.md", "content": "x" } },
-    "expect": { "decision": "pass" }
+    "expect": {
+      "decision": "deny",
+      "reason": "エラーが起きた"
+    }
   },
   {
     "name": "設定ファイルが壊れていると hook は失敗で終わる",
     "config": "{",
-    "input": { "tool_name": "Read", "tool_input": { "file_path": "/tmp/a" } },
-    "expect": { "exit": 1 }
+    "input": {
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "/tmp/a"
+      }
+    },
+    "expect": {
+      "exit": 1
+    }
+  },
+  {
+    "name": "許可: 案件モードで 理想.md を書く",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/理想.md",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "許可: パスの案件名が NFD でも 理想.md を書ける",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/理想.md",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "許可: 状態ファイルの案件名が NFD で、フォルダがまだなくても 理想.md を書ける",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/理想.md",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "許可: 空の案件で 決定記録/0001-方針.md を作る",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/決定記録/0001-方針.md",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "許可: 0001 と 0002 がある案件で 0003 を作る",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/決定記録/0001-方針.md": "x",
+      "{root}/ガイド/決定記録/0002-通知.md": "x"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/決定記録/0003-画面.md",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "許可: 0001 と 0002 がある案件で、既存の 0001 を Edit する",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/決定記録/0001-方針.md": "x",
+      "{root}/ガイド/決定記録/0002-通知.md": "x"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Edit",
+      "tool_input": {
+        "file_path": "{root}/ガイド/決定記録/0001-方針.md",
+        "old_string": "x",
+        "new_string": "y"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "許可: 案件モードで今の案件のファイルを読む",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/作業動画/請求書.mov": "x"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "{root}/ガイド/作業動画/請求書.mov"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "通す: 案件モードで置き場所の外を読む",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{tmp}/資料.md": "x"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "{tmp}/資料.md"
+      }
+    },
+    "expect": {
+      "decision": "pass"
+    }
+  },
+  {
+    "name": "通す: 案件モードでないとき、置き場所の外に書く",
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{tmp}/a.md",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "pass"
+    }
+  },
+  {
+    "name": "通す: 案件モードでないとき、置き場所の中も読める",
+    "files": {
+      "{root}/ガイド/理想.md": "x"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "{root}/ガイド/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "pass"
+    }
+  },
+  {
+    "name": "通す: パスを持たないツールは判定しない",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo x > {root}/ガイド/メモ.md"
+      }
+    },
+    "expect": {
+      "decision": "pass"
+    }
+  },
+  {
+    "name": "拒否: メモ.md は書けない",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/メモ.md",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "この案件に書けるのは、理想.md、今の状況.md、用語集.md、決定記録/0001-<決めたことの題>.md の4種類だけです。"
+    }
+  },
+  {
+    "name": "拒否: 作業動画/x.mov への Write",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/作業動画/x.mov",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "4種類だけです"
+    }
+  },
+  {
+    "name": "拒否: NotebookEdit も同じ表で判定する",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "NotebookEdit",
+      "tool_input": {
+        "notebook_path": "{root}/ガイド/x.ipynb",
+        "new_source": "x"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "4種類だけです"
+    }
+  },
+  {
+    "name": "拒否: 別の案件の Read",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": "",
+      "{root}/別/理想.md": "x"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "{root}/別/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "ほかの案件のファイルは読めません"
+    }
+  },
+  {
+    "name": "拒否: ../ で今の案件の外に出るパス",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": "",
+      "{root}/別/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/../別/理想.md",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "今の案件「ガイド」のフォルダの中にだけ書けます"
+    }
+  },
+  {
+    "name": "拒否: ない フォルダを挟んだ ../ で別の案件を読む",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": "",
+      "{root}/別/理想.md": "x"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "{root}/ガイド/ない/../../別/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "ほかの案件のファイルは読めません"
+    }
+  },
+  {
+    "name": "拒否: 大文字と小文字を変えた置き場所のパスで別の案件を読む",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": "",
+      "{root}/別/理想.md": "x"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "{tmp}/documents/案件/別/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "ほかの案件のファイルは読めません"
+    }
+  },
+  {
+    "name": "拒否: /System/Volumes/Data/Users/… 経由で別の案件を読む",
+    "config": {
+      "root": "{home}/.anken-test-存在しない/案件",
+      "state": "{tmp}/state"
+    },
+    "files": {
+      "{tmp}/state/sessions/s1.json": "{\"anken\":\"ガイド\"}"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "/System/Volumes/Data{home}/.anken-test-存在しない/案件/別/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "ほかの案件のファイルは読めません"
+    }
+  },
+  {
+    "name": "拒否: 0001 しかない案件で 0003 を作る",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/決定記録/0001-方針.md": "x"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/決定記録/0003-画面.md",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "決定記録の番号は 0002 にしてください"
+    }
+  },
+  {
+    "name": "拒否: 案件モードで ~/.claude/settings.json に書く",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Edit",
+      "tool_input": {
+        "file_path": "{home}/.claude/settings.json",
+        "old_string": "a",
+        "new_string": "b"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "今の案件「ガイド」のフォルダの中にだけ書けます"
+    }
+  },
+  {
+    "name": "拒否: 案件がまだ選ばれていないときに書く",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":null}",
+      "{root}/ガイド/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/理想.md",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "まだ案件が選ばれていません"
+    }
+  },
+  {
+    "name": "拒否: 案件モードでないとき、置き場所の中に書く",
+    "files": {
+      "{root}/ガイド/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/理想.md",
+        "content": "x"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "案件の置き場所とプラグインのフォルダには、ここからは書けません"
+    }
+  },
+  {
+    "name": "拒否: 案件モードでないとき、プラグインの bin/anken.js に書く",
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Edit",
+      "tool_input": {
+        "file_path": "{plugin}/bin/anken.js",
+        "old_string": "a",
+        "new_string": "b"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "案件の置き場所とプラグインのフォルダには、ここからは書けません"
+    }
+  },
+  {
+    "name": "拒否: 案件モードでないとき、置き場所の外の壊れたリンク（行き先は置き場所の中）への書き込み",
+    "files": {
+      "{root}/ガイド/": ""
+    },
+    "links": {
+      "{tmp}/out/x.md": "{root}/ガイド/理想.md"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{tmp}/out/x.md"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "案件の置き場所とプラグインのフォルダには"
+    }
+  },
+  {
+    "name": "拒否: 案件の中のリンクの後ろの .. で、文字の上の行き先と実際の行き先がずれる",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{tmp}/elsewhere/": ""
+    },
+    "links": {
+      "{root}/ガイド/l": "{tmp}/elsewhere"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/l/../理想.md"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "行き先がはっきりしない"
+    }
+  },
+  {
+    "name": "許可: リンクを通らない .. は、そのまま畳んで判定する",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/x/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/x/../理想.md"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "拒否: リンクの後ろに ./ を挟んだ .. で案件の外に出る",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/nest/deep/": "",
+      "{root}/別/": ""
+    },
+    "links": {
+      "{root}/ガイド/jump": "nest/deep"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/jump/./../../理想.md"
+      }
+    },
+    "expect": {
+      "decision": "deny"
+    }
+  },
+  {
+    "name": "拒否: リンクの後ろに // を挟んだ .. で案件の外に出る",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/nest/deep/": "",
+      "{root}/別/": ""
+    },
+    "links": {
+      "{root}/ガイド/jump": "nest/deep"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/jump//../../理想.md"
+      }
+    },
+    "expect": {
+      "decision": "deny"
+    }
+  },
+  {
+    "name": "許可: リンクを通らない ./.. は畳んで判定する",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/nest/deep/": "",
+      "{root}/別/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/nest/./../理想.md"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "拒否: 案件フォルダそのものが別の案件へのリンク",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/別/": ""
+    },
+    "links": {
+      "{root}/ガイド": "別"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "deny"
+    }
+  },
+  {
+    "name": "拒否: 案件モードでないとき、置き場所の中のリンク（行き先は外）への書き込み",
+    "files": {
+      "{root}/ガイド/": "",
+      "{tmp}/out/": ""
+    },
+    "links": {
+      "{root}/ガイド/x.md": "{tmp}/out/y.md"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/x.md"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "案件の置き場所とプラグインのフォルダには"
+    }
+  },
+  {
+    "name": "拒否: 案件モードで、案件の外のリンク（行き先は 理想.md）への書き込み",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "links": {
+      "{tmp}/link.md": "{root}/ガイド/理想.md"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{tmp}/link.md"
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "の中にだけ書けます"
+    }
+  },
+  {
+    "name": "許可: 案件の外のフォルダのリンク経由で、今の案件の 理想.md を書く",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "links": {
+      "{tmp}/dirlink": "{root}/ガイド"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{tmp}/dirlink/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
   }
 ]

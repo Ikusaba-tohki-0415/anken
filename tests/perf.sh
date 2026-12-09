@@ -13,6 +13,10 @@ print -l '#!/bin/zsh' 'exit 0' > $tmp/exit0
 chmod +x $tmp/exit0
 start='{"session_id":"perf","hook_event_name":"SessionStart","source":"startup"}'
 write="{\"session_id\":\"perf\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$tmp/a.md\",\"content\":\"x\"}}"
+mkdir -p $tmp/Documents/案件/.anken-state/sessions $tmp/Documents/案件/ガイド/決定記録
+print -r -- '{"anken":"ガイド"}' > $tmp/Documents/案件/.anken-state/sessions/perf-anken.json
+for n in {1..9}; do : > $tmp/Documents/案件/ガイド/決定記録/000$n-題.md; done
+record="{\"session_id\":\"perf-anken\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$tmp/Documents/案件/ガイド/決定記録/0010-題.md\",\"content\":\"x\"}}"
 
 failed=0
 measure() {
@@ -38,4 +42,5 @@ measure '基準: exit 0' $write - $tmp/exit0
 measure '基準: 何もしない osascript' $write - /usr/bin/osascript -l JavaScript -e 'function run(){}'
 measure 'session-start' $start check bin/anken hook session-start
 measure 'pre-tool-use' $write check bin/anken hook pre-tool-use
+measure 'pre-tool-use 決定記録の作成' $record check bin/anken hook pre-tool-use
 (( failed == 0 ))
