@@ -13,6 +13,7 @@ const CONFIG = (() => {
     zipLimitBytes: 1024 ** 3,
     recordArea: ['-D', '1'],
     screenAccess: null,
+    reveal: ['/usr/bin/open', '-R'],
   }, file ? JSON.parse(readText(file)) : {});
   c.state = c.state || c.root + '/.anken-state';
   return c;
@@ -52,6 +53,7 @@ const VERBS = {
   list: { run: list },
   start: { name: true, run: start },
   resume: { name: true, run: resume },
+  zip: { run: zip },
 };
 
 const REASONS = {
@@ -73,6 +75,9 @@ const REASONS = {
   noVerb: verb => `この操作はありません: ${verb}`,
   exists: name => `「${name}」という名前のものが、もう置き場所にあります。別の名前にするか、/つづき で開いてください。`,
   noSuchAnken: name => `「${name}」という案件はありません。`,
+  recording: '録画中のため、zip を作りませんでした。先に録画を止めてください。',
+  nothingToZip: 'この案件には、まだ渡せるファイルがありません。',
+  failed: cmd => `${cmd} が失敗しました。もう一度試しても失敗する場合は、管理者に伝えてください。`,
 };
 
 const HOOKS = {
@@ -167,12 +172,71 @@ function start(name) {
 function resume(name) {
   if (!ankenNames().includes(name)) throw new Error(REASONS.noSuchAnken(name));
   const dir = CONFIG.root + '/' + name;
-  const files = ObjC.deepUnwrap($.NSFileManager.defaultManager.subpathsOfDirectoryAtPathError(dir, null))
-    .filter(p => !p.split('/').some(c => c.startsWith('.')) && !isDir(dir + '/' + p))
-    .map(p => p.normalize('NFC'))
-    .sort();
+  const files = filesIn(dir).filter(p => !isDir(dir + '/' + p)).map(p => p.normalize('NFC')).sort();
   const lines = files.length ? ['中のファイル:', ...files.map(f => `- ${f}`)] : ['中のファイルは、まだありません。'];
   return { anken: name, out: [`案件「${name}」を開きました: ${dir}`, ...lines].join('\n') };
+}
+
+function zip() {
+  const { anken } = readState(env('CLAUDE_CODE_SESSION_ID')) || {};
+  if (!anken) throw new Error(REASONS.noAnken);
+  if (exists(CONFIG.state + '/recording.json')) throw new Error(REASONS.recording);
+  const dir = CONFIG.root + '/' + anken;
+  if (!isRealDir(dir)) throw new Error(REASONS.noSuchAnken(anken));
+  const files = filesIn(dir).filter(p => isRegular(dir + '/' + p) && FILES.some(f => f.pattern.test(p.normalize('NFC'))));
+  if (!files.length) throw new Error(REASONS.nothingToZip);
+
+  const d = new Date();
+  const two = n => String(n).padStart(2, '0');
+  const base = `${CONFIG.desktop}/${anken}_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}`;
+  let out = base + '.zip';
+  for (let n = 2; exists(out); n++) out = `${base}_${n}.zip`;
+
+  const tmp = $.NSTemporaryDirectory().js + 'anken-zip-' + $.NSUUID.UUID.UUIDString.js;
+  const fm = $.NSFileManager.defaultManager;
+  try {
+    for (const p of files) {
+      const to = `${tmp}/${anken}/${p}`;
+      makeDir(to.replace(/\/[^/]+$/, ''));
+      if (!fm.copyItemAtPathToPathError(dir + '/' + p, to, null)) throw new Error('写せません: ' + p);
+    }
+    exec('/usr/bin/ditto', '-c', '-k', '--norsrc', '--noextattr', '--keepParent', `${tmp}/${anken}`, out);
+  } finally {
+    fm.removeItemAtPathError(tmp, null);
+  }
+  exec(...CONFIG.reveal, out);
+
+  const bytes = fm.attributesOfItemAtPathError(out, null).fileSize;
+  const lines = [
+    `引き継ぎ用の zip を作りました: ${out}`,
+    'Finder で、この zip を選んだ状態で表示しました。',
+    `大きさ: ${size(bytes)}`,
+    `入れたファイル（${files.length}個）:`,
+    ...files.map(p => `- ${p.normalize('NFC')}`).sort(),
+  ];
+  if (bytes > CONFIG.zipLimitBytes) lines.push('', `この zip は上限の ${size(CONFIG.zipLimitBytes)} を超えていて、Slack に1回では送れません。案件のフォルダ（${dir}）から、ファイルを何回かに分けて Slack にドラッグしてください。`);
+  return { anken, out: lines.join('\n') };
+}
+
+function size(bytes) {
+  if (bytes < 1024 ** 2) return `${Math.ceil(bytes / 1024)} KB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+}
+
+function exec(path, ...args) {
+  const task = $.NSTask.alloc.init;
+  task.executableURL = $.NSURL.fileURLWithPath(path);
+  task.arguments = $(args);
+  task.standardOutput = $.NSFileHandle.fileHandleWithNullDevice;
+  if (!task.launchAndReturnError(null)) throw new Error(REASONS.failed(path));
+  task.waitUntilExit;
+  if (task.terminationStatus !== 0) throw new Error(REASONS.failed(path));
+}
+
+function filesIn(dir) {
+  return ObjC.deepUnwrap($.NSFileManager.defaultManager.subpathsOfDirectoryAtPathError(dir, null))
+    .filter(p => !p.split('/').some(c => c.startsWith('.')));
 }
 
 function ankenNames() {
@@ -255,6 +319,11 @@ function isDir(path) {
 function isRealDir(path) {
   const attrs = $.NSFileManager.defaultManager.attributesOfItemAtPathError(path, null);
   return !attrs.isNil() && attrs.fileType.js === $.NSFileTypeDirectory.js;
+}
+
+function isRegular(path) {
+  const attrs = $.NSFileManager.defaultManager.attributesOfItemAtPathError(path, null);
+  return !attrs.isNil() && attrs.fileType.js === $.NSFileTypeRegular.js;
 }
 
 function makeDir(path) {
