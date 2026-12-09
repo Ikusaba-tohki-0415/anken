@@ -185,7 +185,7 @@ function resume(name) {
 function setup() {
   const file = normalizePath(CONFIG.settings);
   const wanted = { autoMemoryEnabled: false, enableArtifact: false };
-  let { text: expect, settings: basis } = readSettings(file);
+  let { ino: seen, settings: basis } = readSettings(file);
   makeDir(CONFIG.root);
   makeDir(CONFIG.state + '/sessions');
   const done = wrote => {
@@ -207,12 +207,12 @@ function setup() {
       const mode = fm.attributesOfItemAtPathError(file, null);
       if (!mode.isNil()) $.chmod(tmp, ObjC.unwrap(mode.objectForKey($.NSFilePosixPermissions)));
       const ours = inode(tmp);
-      if ($.renamex_np(tmp, file, expect === null ? RENAME_EXCL : RENAME_SWAP) === 0 && expect !== null && readText(tmp) !== expect) {
+      if ($.renamex_np(tmp, file, seen === null ? RENAME_EXCL : RENAME_SWAP) === 0 && seen !== null && inode(tmp) !== seen) {
         backup = putBack(tmp, file, ours);
         if (backup) break;
       }
       fm.removeItemAtPathError(tmp, null);
-      ({ text: expect, settings: basis } = readSettings(file));
+      ({ ino: seen, settings: basis } = readSettings(file));
       if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(true);
     }
   } finally {
@@ -239,8 +239,10 @@ function inode(path) {
 }
 
 function readSettings(file) {
-  const text = exists(file) ? readText(file) : null;
-  return { text, settings: parseSettings(text ?? '{}') };
+  const ino = inode(file);
+  if (ino === null) return { ino, settings: {} };
+  const text = $.NSString.stringWithContentsOfFileEncodingError(file, $.NSUTF8StringEncoding, null);
+  return { ino, settings: parseSettings(text.isNil() ? '' : text.js) };
 }
 
 function parseSettings(text) {
