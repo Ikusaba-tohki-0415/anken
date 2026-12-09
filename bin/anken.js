@@ -193,9 +193,10 @@ function zip() {
   const tmp = $.NSTemporaryDirectory().js + 'anken-zip-' + $.NSUUID.UUID.UUIDString.js;
   const fm = $.NSFileManager.defaultManager;
   makeDir(CONFIG.desktop);
-  for (const n of listDir(CONFIG.desktop)) {
-    const owner = /^\.anken-(\d+)-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\.zip$/.exec(n);
-    if (owner && isRegular(`${CONFIG.desktop}/${n}`) && !running(owner[1])) fm.removeItemAtPathError(`${CONFIG.desktop}/${n}`, null);
+  const parts = listDir(CONFIG.desktop).map(n => /^\.anken-(\d+)-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\.zip$/.exec(n)).filter(Boolean);
+  const alive = parts.length ? runningPids() : null;
+  for (const [n, pid] of parts) {
+    if (alive && !alive.has(pid) && isRegular(`${CONFIG.desktop}/${n}`)) fm.removeItemAtPathError(`${CONFIG.desktop}/${n}`, null);
   }
   const part = `${CONFIG.desktop}/.anken-${$.NSProcessInfo.processInfo.processIdentifier}-${$.NSUUID.UUID.UUIDString.js}.zip`;
   try {
@@ -224,15 +225,18 @@ function zip() {
   return { anken, out: lines.join('\n') };
 }
 
-function running(pid) {
+function runningPids() {
   const task = $.NSTask.alloc.init;
+  const pipe = $.NSPipe.pipe;
   task.executableURL = $.NSURL.fileURLWithPath('/bin/ps');
-  task.arguments = $(['-p', pid]);
-  task.standardOutput = $.NSFileHandle.fileHandleWithNullDevice;
+  task.arguments = $(['-A', '-o', 'pid=']);
+  task.standardOutput = pipe;
   task.standardError = $.NSFileHandle.fileHandleWithNullDevice;
-  if (!task.launchAndReturnError(null)) return true;
+  if (!task.launchAndReturnError(null)) return null;
+  const data = pipe.fileHandleForReading.readDataToEndOfFile;
   task.waitUntilExit;
-  return task.terminationStatus !== 1;
+  if (task.terminationReason !== $.NSTaskTerminationReasonExit || task.terminationStatus !== 0) return null;
+  return new Set($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js.split(/\s+/).filter(Boolean));
 }
 
 function claim(file, base) {
