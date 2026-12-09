@@ -79,7 +79,7 @@ function judge({ session_id, tool_name, tool_input, cwd }) {
   if (!path) return deny(REASONS.unclearPath);
   const state = readState(session_id);
   const root = normalizePath(CONFIG.root);
-  const dir = state && state.anken && normalizePath(CONFIG.root + '/' + state.anken);
+  const dir = state && state.anken && root + '/' + state.anken.normalize('NFC');
   if (tool_name === 'Read') {
     if (!state || !inside(path, root)) return null;
     if (!dir) return deny(REASONS.noAnken);
@@ -116,7 +116,7 @@ function normalizePath(path, cwd) {
 
 function fold(parts) {
   const out = [];
-  for (const c of parts) c === '..' ? out.pop() : out.push(c);
+  for (const c of parts.filter(c => c && c !== '.')) c === '..' ? out.pop() : out.push(c);
   return out;
 }
 

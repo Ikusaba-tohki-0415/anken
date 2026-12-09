@@ -544,5 +544,85 @@
     "expect": {
       "decision": "allow"
     }
+  },
+  {
+    "name": "拒否: リンクの後ろに ./ を挟んだ .. で案件の外に出る",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/nest/deep/": "",
+      "{root}/別/": ""
+    },
+    "links": {
+      "{root}/ガイド/jump": "nest/deep"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/jump/./../../理想.md"
+      }
+    },
+    "expect": {
+      "decision": "deny"
+    }
+  },
+  {
+    "name": "拒否: リンクの後ろに // を挟んだ .. で案件の外に出る",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/nest/deep/": "",
+      "{root}/別/": ""
+    },
+    "links": {
+      "{root}/ガイド/jump": "nest/deep"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/jump//../../理想.md"
+      }
+    },
+    "expect": {
+      "decision": "deny"
+    }
+  },
+  {
+    "name": "許可: リンクを通らない ./.. は畳んで判定する",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/nest/deep/": "",
+      "{root}/別/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/nest/./../理想.md"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "拒否: 案件フォルダそのものが別の案件へのリンク",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/別/": ""
+    },
+    "links": {
+      "{root}/ガイド": "別"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "{root}/ガイド/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "deny"
+    }
   }
 ]
