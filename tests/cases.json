@@ -1,0 +1,24 @@
+[
+  {
+    "name": "SessionStart は role.md の全文を返す",
+    "args": ["hook", "session-start"],
+    "input": { "session_id": "s1", "hook_event_name": "SessionStart", "source": "startup" },
+    "expect": { "contextFile": "{plugin}/prompts/role.md" }
+  },
+  {
+    "name": "壊れた JSON を pre-tool-use に渡すと拒否する",
+    "input": "{\"tool_name\": \"Write\", ",
+    "expect": { "decision": "deny", "reason": "エラーが起きた" }
+  },
+  {
+    "name": "正しい入力の pre-tool-use は何も言わずに通す",
+    "input": { "session_id": "s1", "tool_name": "Write", "tool_input": { "file_path": "{tmp}/a.md", "content": "x" } },
+    "expect": { "decision": "pass" }
+  },
+  {
+    "name": "設定ファイルが壊れていると hook は失敗で終わる",
+    "config": "{",
+    "input": { "tool_name": "Read", "tool_input": { "file_path": "/tmp/a" } },
+    "expect": { "exit": 1 }
+  }
+]
