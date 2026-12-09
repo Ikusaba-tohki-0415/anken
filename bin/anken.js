@@ -265,6 +265,8 @@ function stopRecording() {
   const file = freeName(dir, rec.name);
   if (!$.NSFileManager.defaultManager.moveItemAtPathToPathError(converted, `${dir}/${file}`, null)) throw new Error('動画を置けません: ' + dir);
   removeFile(rec.raw);
+  const parent = converted.replace(/\/[^/]+$/, '');
+  listDir(parent).map(n => `${parent}/${n}`).filter(p => p.startsWith(converted + '.sb-')).forEach(removeFile);
   removeFile(recordingFile());
   return { out: `案件「${rec.anken}」に動画を保存しました: 作業動画/${file}` };
 }
