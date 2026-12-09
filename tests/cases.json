@@ -1581,5 +1581,110 @@
     "expect": {
       "decision": "pass"
     }
+  },
+  {
+    "name": "resume: 置き場所の外へのリンクは案件として開けない",
+    "args": [
+      "resume",
+      "Alias"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "files": {
+      "{tmp}/archive/": ""
+    },
+    "links": {
+      "{root}/Alias": "{tmp}/archive"
+    },
+    "expect": {
+      "exit": 1,
+      "after": {
+        "{root}/.anken-state/sessions/s1.json": null
+      }
+    }
+  },
+  {
+    "name": "list: リンクは案件の一覧に出さない",
+    "args": [
+      "list"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "files": {
+      "{tmp}/archive/": "",
+      "{root}/本物/": ""
+    },
+    "links": {
+      "{root}/Alias": "{tmp}/archive"
+    },
+    "expect": {
+      "stdout": "案件（1件）:\n- 本物"
+    }
+  },
+  {
+    "name": "start: 状態ファイルを書けないときは、作ったフォルダを消して失敗する",
+    "args": [
+      "start",
+      "ガイド"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "config": {
+      "state": "{tmp}/blocked"
+    },
+    "files": {
+      "{tmp}/blocked": "x"
+    },
+    "expect": {
+      "exit": 1,
+      "after": {
+        "{root}/ガイド": null
+      }
+    }
+  },
+  {
+    "name": "拒否: 名前に U+2028（行の区切り）を含む",
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "\"{plugin}/bin/anken\" start \"a b\""
+      }
+    },
+    "expect": {
+      "decision": "deny"
+    }
+  },
+  {
+    "name": "拒否: 名前に U+0085（次の行）を含む",
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "\"{plugin}/bin/anken\" start \"ab\""
+      }
+    },
+    "expect": {
+      "decision": "deny"
+    }
+  },
+  {
+    "name": "start: 名前に U+2029（段落の区切り）を含むと失敗し、フォルダを作らない",
+    "args": [
+      "start",
+      "a b"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "expect": {
+      "exit": 1,
+      "after": {
+        "{root}/a b": null
+      }
+    }
   }
 ]

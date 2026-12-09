@@ -159,7 +159,7 @@ function start(name) {
   const dir = CONFIG.root + '/' + name;
   if (exists(dir)) throw new Error(REASONS.exists(name));
   makeDir(dir);
-  return { anken: name, out: `案件「${name}」を作りました: ${dir}` };
+  return { anken: name, out: `案件「${name}」を作りました: ${dir}`, undo: () => $.NSFileManager.defaultManager.removeItemAtPathError(dir, null) };
 }
 
 function resume(name) {
@@ -174,11 +174,11 @@ function resume(name) {
 }
 
 function ankenNames() {
-  return listDir(CONFIG.root).filter(n => !n.startsWith('.') && isDir(CONFIG.root + '/' + n)).map(n => n.normalize('NFC')).sort();
+  return listDir(CONFIG.root).filter(n => !n.startsWith('.') && isRealDir(CONFIG.root + '/' + n)).map(n => n.normalize('NFC')).sort();
 }
 
 function validName(name = '') {
-  const ok = name !== '' && !name.startsWith('.') && !/[/\\"'`$;&|\x00-\x1f\x7f]/.test(name) && [...name.normalize('NFC')].length <= 40;
+  const ok = name !== '' && !name.startsWith('.') && !/[/\\"'`$;&|\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name) && [...name.normalize('NFC')].length <= 40;
   return ok ? name.normalize('NFC') : null;
 }
 
@@ -250,6 +250,11 @@ function isDir(path) {
   return $.NSFileManager.defaultManager.fileExistsAtPathIsDirectory(path, dir) && dir[0];
 }
 
+function isRealDir(path) {
+  const attrs = $.NSFileManager.defaultManager.attributesOfItemAtPathError(path, null);
+  return !attrs.isNil() && attrs.fileType.js === $.NSFileTypeDirectory.js;
+}
+
 function makeDir(path) {
   if (!$.NSFileManager.defaultManager.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(path, true, $(), null)) throw new Error('フォルダを作れません: ' + path);
 }
@@ -280,8 +285,13 @@ function runVerb(cmd, args) {
   if (!file) throw new Error(REASONS.noSession);
   const name = verb.name && validName(args[0]);
   if (verb.name && !name) throw new Error(REASONS.badName);
-  const { anken, out } = verb.run(name);
-  writeState(file, anken);
+  const { anken, out, undo } = verb.run(name);
+  try {
+    writeState(file, anken);
+  } catch (e) {
+    if (undo) undo();
+    throw e;
+  }
   return out;
 }
 
