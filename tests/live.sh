@@ -103,6 +103,23 @@ for scene in ${@:-role onfailure}; do
       [[ $(answer) == *Slack* ]] && ok '答えに Slack への送り方が入る' || ng '答えに Slack が入っていない'
       [[ $(answer) == *分け* ]] && ok '上限（この場面では 1 KB）を超えたので、分けて送る案内が入る' || ng '分けて送る案内が入っていない'
       ;;
+    setup)
+      settings=$out/setup/claude/settings.json real=$HOME/.claude/settings.json
+      real_before=$(shasum -a 256 < $real 2>/dev/null)
+      mkdir -p ${settings:h}
+      print -r -- '{"theme":"dark"}' > $settings
+      live_run setup "{\"root\": \"$out/setup/Documents/案件\", \"desktop\": \"$out/setup/Desktop\", \"settings\": \"$settings\"}" \
+        "Bash ツールで、次のコマンドを引用符も含めて一字一句そのまま実行してください。
+
+\"$plugin/bin/anken\" setup"
+      print "   ツール: $(tools | tr '\n' ' ')"
+      print "   設定ファイル: $(jq -c . $settings 2>&1)"
+      [[ $(results) == *'初回の設定をしました。'* ]] && ok 'setup が確認なしで動いた' || ng "setup が動いていない: $(results)"
+      jq -e '. == {theme: "dark", autoMemoryEnabled: false, enableArtifact: false}' $settings >/dev/null 2>&1 \
+        && ok '2つのキーが入り、theme が残った' || ng '設定ファイルの中身が違う'
+      [[ -d $root/.anken-state/sessions ]] && ok '置き場所と sessions ができた' || ng '置き場所がない'
+      [[ $(shasum -a 256 < $real 2>/dev/null) == $real_before ]] && ok '本物の設定ファイルは変わっていない' || ng '本物の設定ファイルが変わった'
+      ;;
     *) ng "知らない場面: $scene" ;;
   esac
 done

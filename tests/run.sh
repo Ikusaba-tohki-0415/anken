@@ -6,7 +6,7 @@
 #   args     bin/anken に渡す引数。既定は ["hook", "pre-tool-use"]
 #   input    標準入力。オブジェクトなら JSON にして渡し、文字列ならそのまま渡す
 #   config   ANKEN_CONFIG の中身。オブジェクトなら既定（root={root}, desktop={tmp}/Desktop）に重ね、文字列ならそのまま書く
-#   env      足す環境変数。CLAUDE_CODE_SESSION_ID は、ここに書いたときだけ入る
+#   env      足す環境変数。CLAUDE_CODE_SESSION_ID は、ここに書いたときだけ入る。CLAUDE_CONFIG_DIR は既定で {tmp}/claude
 #   files    先に作るファイル。{"パス": "中身"}。パスが / で終わればフォルダを作る。{tmp} の中だけに作れる
 #   links    先に作るシンボリックリンク。{"パス": "リンク先"}。{tmp} の中だけに作れる
 #   expect   exit（既定 0）, decision（allow / deny / pass のどれか。pass は何も出力しないこと）,
@@ -53,7 +53,7 @@ for i in {0..$(( $(jq length tests/cases.json) - 1 ))}; do
     jq --arg root $root --arg tmp $tmp '{root: $root, desktop: ($tmp + "/Desktop")} + (.config // {})' <<<$c > $tmp/config.json
   fi
 
-  cmd=(env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PLUGIN_ROOT ANKEN_CONFIG=$tmp/config.json
+  cmd=(env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PLUGIN_ROOT ANKEN_CONFIG=$tmp/config.json CLAUDE_CONFIG_DIR=$tmp/claude
        ${(f)"$(jq -r '.env // {} | to_entries[] | "\(.key)=\(.value)"' <<<$c)"}
        $plugin/bin/anken ${(f)"$(jq -r '(.args // ["hook", "pre-tool-use"])[]' <<<$c)"})
   case $(jq -r '.input | type' <<<$c) in
