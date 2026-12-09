@@ -1,4 +1,5 @@
 ObjC.import('Foundation');
+ObjC.import('stdlib');
 
 const HOME = $.NSHomeDirectory().js;
 const PLUGIN = ObjC.unwrap($.NSProcessInfo.processInfo.arguments.objectAtIndex(3)).replace(/\/bin\/anken\.js$/, '');
@@ -8,6 +9,7 @@ const CONFIG = (() => {
   const c = Object.assign({
     root: HOME + '/Documents/案件',
     desktop: HOME + '/Desktop',
+    settings: (env('CLAUDE_CONFIG_DIR') || HOME + '/.claude') + '/settings.json',
     recordLimitSec: 30 * 60,
     zipLimitBytes: 1024 ** 3,
     recordArea: ['-D', '1'],
@@ -17,12 +19,67 @@ const CONFIG = (() => {
   return c;
 })();
 
-const FILES = [];
+const RECORD = /^決定記録\/(\d{4})-[^/]+\.md$/;
 
-const VERBS = {};
+const FILES = [
+  { pattern: /^理想\.md$/, by: 'ai', label: '理想.md' },
+  { pattern: /^今の状況\.md$/, by: 'ai', label: '今の状況.md' },
+  { pattern: /^用語集\.md$/, by: 'ai', label: '用語集.md' },
+  { pattern: RECORD, by: 'ai', label: '決定記録/0001-<決めたことの題>.md', note: '番号は、今ある最大の番号に1を足す', create: nextRecord },
+  { pattern: /^作業動画\/[^/]+\.mov$/, by: 'anken', label: '作業動画/<作業名>.mov', note: '録画で作られる。AI は書かない' },
+];
+
+const TOOLS = {
+  Read: 'path',
+  Write: 'path',
+  Edit: 'path',
+  MultiEdit: 'path',
+  NotebookEdit: 'path',
+  Bash: 'bash',
+  Skill: 'allow',
+  ToolSearch: 'allow',
+  WebSearch: 'allow',
+  WebFetch: 'allow',
+  AskUserQuestion: 'allow',
+  TodoWrite: 'allow',
+  TaskCreate: 'allow',
+  TaskGet: 'allow',
+  TaskList: 'allow',
+  TaskUpdate: 'allow',
+  'mcp__*': 'pass',
+};
+
+const RENAME_SWAP = 0x2;
+const RENAME_EXCL = 0x4;
+
+const VERBS = {
+  list: { run: list },
+  start: { name: true, run: start },
+  resume: { name: true, run: resume },
+  setup: { run: setup },
+};
 
 const REASONS = {
   crash: '安全の確認でエラーが起きたため、この操作を止めました。もう一度試しても止まる場合は、管理者に伝えてください。',
+  onlyFiles: () => {
+    const ai = FILES.filter(f => f.by === 'ai');
+    return `この案件に書けるのは、${ai.map(f => f.label).join('、')} の${ai.length}種類だけです。`;
+  },
+  recordNumber: n => `決定記録の番号は ${n} にしてください。今ある最大の番号に1を足した番号にします。`,
+  outsideAnken: anken => `案件の作業中は、今の案件「${anken}」のフォルダの中にだけ書けます。`,
+  noAnken: 'まだ案件が選ばれていません。/はじめる か /つづき で案件を選んでください。',
+  otherAnken: '案件の作業中は、ほかの案件のファイルは読めません。',
+  protected: '案件の置き場所とプラグインのフォルダには、ここからは書けません。案件の文書は /はじめる か /つづき を使ってから書いてください。',
+  unclearPath: 'このパスは、リンクや「..」のせいで行き先がはっきりしないため止めました。「..」を使わないフルパスで指定してください。',
+  tool: '案件の作業中は、この機能は使えません。ほかの使える機能で続けてください。',
+  bash: '案件の作業中は、コマンドは使えません。案件の操作は /はじめる か /つづき から行ってください。',
+  badName: '案件の名前は1〜40文字にしてください。先頭の「.」と、記号（/ \\ " \' $ ` ; & |）や改行は使えません。',
+  noSession: 'このアプリでは使えません。Claude Code の中から使ってください。',
+  noVerb: verb => `この操作はありません: ${verb}`,
+  exists: name => `「${name}」という名前のものが、もう置き場所にあります。別の名前にするか、/つづき で開いてください。`,
+  noSuchAnken: name => `「${name}」という案件はありません。`,
+  settingsBusy: (file, backup) => `設定ファイルがほかのアプリに何度も書き換えられていて、設定できませんでした: ${file}。少し待ってから、もう一度試してください。${backup ? `直前の中身は ${backup} に残してあります。管理者に伝えてください。` : ''}`,
+  brokenSettings: file => `設定ファイルが壊れているため、書き換えずに止めました: ${file}。管理者に伝えてください。`,
 };
 
 const HOOKS = {
@@ -31,14 +88,273 @@ const HOOKS = {
     additionalContext: [readText(PLUGIN + '/prompts/role.md'), ...fileList()].join('\n'),
   }),
   'pre-tool-use': () => {
+    let verdict;
     try {
-      JSON.parse(readStdin());
-      return null;
+      verdict = judge(JSON.parse(readStdin()));
     } catch (e) {
-      return { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: REASONS.crash };
+      verdict = deny(REASONS.crash);
     }
+    return verdict && { hookEventName: 'PreToolUse', ...verdict };
   },
 };
+
+const ALLOW = { permissionDecision: 'allow' };
+
+function deny(reason) {
+  return { permissionDecision: 'deny', permissionDecisionReason: reason };
+}
+
+function judge({ session_id, tool_name, tool_input, cwd }) {
+  const state = readState(session_id);
+  const kind = toolKind(tool_name);
+  if (kind === 'path') {
+    const paths = targets(tool_input.file_path || tool_input.notebook_path, cwd);
+    if (!paths) return deny(REASONS.unclearPath);
+    const verdicts = paths.map(path => judgePath(tool_name, path, state));
+    return verdicts.find(v => v && v !== ALLOW) || (verdicts.includes(null) ? null : ALLOW);
+  }
+  if (kind === 'bash') return judgeBash(tool_input.command, state);
+  if (!state || kind === 'pass') return null;
+  return kind === 'allow' ? ALLOW : deny(REASONS.tool);
+}
+
+function toolKind(name) {
+  if (Object.hasOwn(TOOLS, name)) return TOOLS[name];
+  const prefix = Object.keys(TOOLS).find(k => k.endsWith('*') && name.startsWith(k.slice(0, -1)));
+  return prefix ? TOOLS[prefix] : 'deny';
+}
+
+function judgeBash(command, state) {
+  const head = `"${PLUGIN}/bin/anken" `;
+  const m = command.startsWith(head) && /^([a-z-]+)(?: "([^"]*)")?$/.exec(command.slice(head.length));
+  const verb = m && Object.hasOwn(VERBS, m[1]) && VERBS[m[1]];
+  if (verb && !!verb.name === (m[2] !== undefined)) return m[2] === undefined || validName(m[2]) ? ALLOW : deny(REASONS.badName);
+  return state ? deny(REASONS.bash) : null;
+}
+
+function judgePath(tool_name, path, state) {
+  const root = normalizePath(CONFIG.root);
+  const dir = state && state.anken && root + '/' + state.anken.normalize('NFC');
+  if (tool_name === 'Read') {
+    if (!state || !inside(path, root)) return null;
+    if (!dir) return deny(REASONS.noAnken);
+    return inside(path, dir) ? ALLOW : deny(REASONS.otherAnken);
+  }
+  if (!state) return [root, normalizePath(PLUGIN)].some(d => inside(path, d)) ? deny(REASONS.protected) : null;
+  if (!dir) return deny(REASONS.noAnken);
+  if (!inside(path, dir)) return deny(REASONS.outsideAnken(state.anken));
+  const rel = path.slice(dir.length + 1);
+  const row = FILES.find(f => f.pattern.test(rel));
+  if (!row || row.by !== 'ai') return deny(REASONS.onlyFiles());
+  const broken = row.create && !exists(path) && row.create(dir, rel);
+  return broken ? deny(broken) : ALLOW;
+}
+
+function nextRecord(dir, rel) {
+  const numbers = listDir(dir + '/決定記録').map(n => RECORD.exec('決定記録/' + n)).filter(Boolean).map(m => +m[1]);
+  const next = Math.max(0, ...numbers) + 1;
+  return +RECORD.exec(rel)[1] === next ? null : REASONS.recordNumber(String(next).padStart(4, '0'));
+}
+
+function list() {
+  const names = ankenNames();
+  const lines = names.length ? [`案件（${names.length}件）:`, ...names.map(n => `- ${n}`)] : ['まだ案件はありません。'];
+  return { anken: null, out: [`案件の置き場所: ${CONFIG.root}`, ...lines].join('\n') };
+}
+
+function start(name) {
+  const dir = CONFIG.root + '/' + name;
+  makeDir(CONFIG.root);
+  if (!$.NSFileManager.defaultManager.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(dir, false, $(), null)) {
+    throw new Error(exists(dir) ? REASONS.exists(name) : 'フォルダを作れません: ' + dir);
+  }
+  return { anken: name, out: `案件「${name}」を作りました: ${dir}`, undo: () => $.NSFileManager.defaultManager.removeItemAtPathError(dir, null) };
+}
+
+function resume(name) {
+  if (!ankenNames().includes(name)) throw new Error(REASONS.noSuchAnken(name));
+  const dir = CONFIG.root + '/' + name;
+  const files = ObjC.deepUnwrap($.NSFileManager.defaultManager.subpathsOfDirectoryAtPathError(dir, null))
+    .filter(p => !p.split('/').some(c => c.startsWith('.')) && !isDir(dir + '/' + p))
+    .map(p => p.normalize('NFC'))
+    .sort();
+  const lines = files.length ? ['中のファイル:', ...files.map(f => `- ${f}`)] : ['中のファイルは、まだありません。'];
+  return { anken: name, out: [`案件「${name}」を開きました: ${dir}`, ...lines].join('\n') };
+}
+
+function setup() {
+  const file = normalizePath(CONFIG.settings);
+  const wanted = { autoMemoryEnabled: false, enableArtifact: false };
+  let { seen, settings: basis } = readSettings(file);
+  makeDir(CONFIG.root);
+  makeDir(CONFIG.state + '/sessions');
+  const done = wrote => {
+    const lines = [`- 案件の置き場所: ${CONFIG.root}`, '- 自動メモリ: オフ', '- Artifact: オフ'];
+    return { anken: null, out: [wrote ? '初回の設定をしました。' : '設定は、もう済んでいます。', ...lines].join('\n') };
+  };
+  if (Object.keys(wanted).every(k => basis[k] === wanted[k])) return done(false);
+  const fm = $.NSFileManager.defaultManager;
+  const work = `${file.replace(/\/[^/]*$/, '')}/.anken-${$.NSUUID.UUID.UUIDString.js}`;
+  if (!fm.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(work, true, $({ NSFilePosixPermissions: 0o700 }), null)) throw new Error('フォルダを作れません: ' + work);
+  ObjC.bindFunction('renamex_np', ['int', ['char *', 'char *', 'unsigned int']]);
+  ObjC.bindFunction('chmod', ['int', ['char *', 'unsigned short']]);
+  let backup = null;
+  try {
+    for (let tries = 0; tries < 6; tries++) {
+      const tmp = `${work}/${tries}.json`;
+      const next = JSON.stringify(Object.assign(basis, wanted), null, 2) + '\n';
+      if (!$(next).writeToFileAtomicallyEncodingError(tmp, false, $.NSUTF8StringEncoding, null)) break;
+      const mode = fm.attributesOfItemAtPathError(file, null);
+      if (!mode.isNil()) $.chmod(tmp, ObjC.unwrap(mode.objectForKey($.NSFilePosixPermissions)));
+      const ours = snapshot(tmp);
+      if ($.renamex_np(tmp, file, seen === null ? RENAME_EXCL : RENAME_SWAP) === 0 && seen !== null && !same(snapshot(tmp), seen)) {
+        backup = putBack(tmp, file, ours);
+        if (backup) break;
+      }
+      fm.removeItemAtPathError(tmp, null);
+      ({ seen, settings: basis } = readSettings(file));
+      if (Object.keys(wanted).every(k => basis[k] === wanted[k])) {
+        if (normalizePath(CONFIG.settings) === file) return done(true);
+        break;
+      }
+    }
+  } finally {
+    if (!backup) fm.removeItemAtPathError(work, null);
+  }
+  throw new Error(REASONS.settingsBusy(CONFIG.settings, backup));
+}
+
+function putBack(tmp, file, ours) {
+  let live = ours;
+  let out = snapshot(tmp);
+  for (let n = 0; n < 6; n++) {
+    if ($.renamex_np(tmp, file, RENAME_SWAP) !== 0) return tmp;
+    const back = snapshot(tmp);
+    if (same(back, live)) return null;
+    [live, out] = [out, back];
+  }
+  return tmp;
+}
+
+function snapshot(path) {
+  return { ino: inode(path), data: $.NSData.dataWithContentsOfFile(path) };
+}
+
+function inode(path) {
+  const attrs = $.NSFileManager.defaultManager.attributesOfItemAtPathError(path, null);
+  return attrs.isNil() ? null : ObjC.unwrap(attrs.objectForKey($.NSFileSystemFileNumber));
+}
+
+function readSettings(file) {
+  const seen = snapshot(file);
+  if (seen.ino === null) return { seen: null, settings: {} };
+  const text = seen.data.isNil() ? $() : $.NSString.alloc.initWithDataEncoding(seen.data, $.NSUTF8StringEncoding);
+  return { seen, settings: parseSettings(text.isNil() ? '' : text.js) };
+}
+
+function same(a, b) {
+  return a.ino === b.ino && !a.data.isNil() && !b.data.isNil() && a.data.isEqualToData(b.data);
+}
+
+function parseSettings(text) {
+  let settings;
+  try {
+    settings = JSON.parse(text);
+  } catch (e) {}
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error(REASONS.brokenSettings(CONFIG.settings));
+  return settings;
+}
+
+function ankenNames() {
+  return listDir(CONFIG.root).filter(n => !n.startsWith('.') && isRealDir(CONFIG.root + '/' + n)).map(n => n.normalize('NFC')).sort();
+}
+
+function validName(name = '') {
+  const ok = name !== '' && !name.startsWith('.') && !/[/\\"'`$;&|\p{Cc}\p{Zl}\p{Zp}]|[^\P{Cf}\u200D]/u.test(name) && [...name.normalize('NFC')].length <= 40;
+  return ok ? name.normalize('NFC') : null;
+}
+
+function stateFile(sessionId) {
+  return typeof sessionId === 'string' && /^[\w-]+$/.test(sessionId) ? `${CONFIG.state}/sessions/${sessionId}.json` : null;
+}
+
+function readState(sessionId) {
+  const file = stateFile(sessionId);
+  if (!file) throw new Error('session_id がありません');
+  return exists(file) ? JSON.parse(readText(file)) : null;
+}
+
+function writeState(file, anken) {
+  makeDir(CONFIG.state + '/sessions');
+  if (!$(JSON.stringify({ anken })).writeToFileAtomicallyEncodingError(file, true, $.NSUTF8StringEncoding, null)) throw new Error('書けません: ' + file);
+}
+
+function targets(path, cwd) {
+  const abs = path.replace(/^~(?=\/|$)/, HOME);
+  const parts = (abs.startsWith('/') ? abs : cwd + '/' + abs).split('/');
+  const physical = resolve(parts);
+  const folded = fold(parts);
+  if (physical !== resolve(folded)) return null;
+  const name = folded.pop();
+  return name ? [physical, resolve(folded).replace(/\/$/, '') + '/' + name.normalize('NFC')] : [physical];
+}
+
+function normalizePath(path) {
+  return resolve(path.replace(/^~(?=\/|$)/, HOME).split('/'));
+}
+
+function fold(parts) {
+  const out = [];
+  for (const c of parts.filter(c => c && c !== '.')) c === '..' ? out.pop() : out.push(c);
+  return out;
+}
+
+function resolve(comps) {
+  const todo = comps.filter(c => c && c !== '.');
+  const parts = [];
+  for (let hops = 0; todo.length;) {
+    const c = todo.shift();
+    if (c === '..') { parts.pop(); continue; }
+    parts.push(c);
+    const link = $.NSFileManager.defaultManager.destinationOfSymbolicLinkAtPathError('/' + parts.join('/'), null);
+    if (link.isNil()) continue;
+    if (++hops > 32) return null;
+    parts.pop();
+    if (link.js.startsWith('/')) parts.length = 0;
+    todo.unshift(...link.js.split('/').filter(c => c && c !== '.'));
+  }
+  const rest = [];
+  while (parts.length && !exists('/' + parts.join('/'))) rest.unshift(parts.pop());
+  const head = $('/' + parts.join('/')).stringByResolvingSymlinksInPath.js.replace(/\/$/, '');
+  return [head, ...rest].join('/').normalize('NFC') || '/';
+}
+
+function inside(path, dir) {
+  return path === dir || path.startsWith(dir + '/');
+}
+
+function exists(path) {
+  return $.NSFileManager.defaultManager.fileExistsAtPath(path);
+}
+
+function isDir(path) {
+  const dir = Ref();
+  return $.NSFileManager.defaultManager.fileExistsAtPathIsDirectory(path, dir) && dir[0];
+}
+
+function isRealDir(path) {
+  const attrs = $.NSFileManager.defaultManager.attributesOfItemAtPathError(path, null);
+  return !attrs.isNil() && attrs.fileType.js === $.NSFileTypeDirectory.js;
+}
+
+function makeDir(path) {
+  if (!$.NSFileManager.defaultManager.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(path, true, $(), null)) throw new Error('フォルダを作れません: ' + path);
+}
+
+function listDir(path) {
+  const names = $.NSFileManager.defaultManager.contentsOfDirectoryAtPathError(path, null);
+  return names.isNil() ? [] : ObjC.deepUnwrap(names);
+}
 
 function run(argv) {
   const [cmd, ...args] = argv;
@@ -46,12 +362,33 @@ function run(argv) {
     const out = HOOKS[args[0]]();
     return out ? JSON.stringify({ hookSpecificOutput: out }) : undefined;
   }
-  if (!VERBS[cmd]) throw new Error('この操作はありません: ' + cmd);
-  return VERBS[cmd](...args);
+  try {
+    return runVerb(cmd, args);
+  } catch (e) {
+    $.NSFileHandle.fileHandleWithStandardError.writeData($(e.message + '\n').dataUsingEncoding($.NSUTF8StringEncoding));
+    $.exit(1);
+  }
+}
+
+function runVerb(cmd, args) {
+  const verb = Object.hasOwn(VERBS, cmd) && VERBS[cmd];
+  if (!verb) throw new Error(REASONS.noVerb(cmd));
+  const file = stateFile(env('CLAUDE_CODE_SESSION_ID'));
+  if (!file) throw new Error(REASONS.noSession);
+  const name = verb.name && validName(args[0]);
+  if (verb.name && !name) throw new Error(REASONS.badName);
+  const { anken, out, undo } = verb.run(name);
+  try {
+    writeState(file, anken);
+  } catch (e) {
+    if (undo) undo();
+    throw e;
+  }
+  return out;
 }
 
 function fileList() {
-  return FILES.length ? ['', '## 案件フォルダに置けるファイル', ...FILES.map(f => '- ' + f.label)] : [];
+  return ['', '## 案件フォルダに置けるファイル', ...FILES.map(f => `- ${f.label}${f.note ? `（${f.note}）` : ''}`)];
 }
 
 function env(name) {
