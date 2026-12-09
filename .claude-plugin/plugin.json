@@ -1,0 +1,8 @@
+{
+  "name": "anken",
+  "version": "0.1.0",
+  "description": "依頼者が、要件の文書と作業の動画をまとめて受け手に渡すためのプラグイン",
+  "author": { "name": "Ikusaba-tohki-0415" },
+  "repository": "https://github.com/Ikusaba-tohki-0415/anken",
+  "license": "MIT"
+}

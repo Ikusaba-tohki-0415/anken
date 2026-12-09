@@ -1,0 +1,12 @@
+{
+  "name": "anken",
+  "owner": { "name": "Ikusaba-tohki-0415" },
+  "metadata": { "description": "要件の文書と作業の動画を受け手に渡すためのプラグイン anken の配布元" },
+  "plugins": [
+    {
+      "name": "anken",
+      "source": "./",
+      "description": "依頼者が、要件の文書と作業の動画をまとめて受け手に渡すためのプラグイン"
+    }
+  ]
+}
