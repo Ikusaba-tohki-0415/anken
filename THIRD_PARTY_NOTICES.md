@@ -2,9 +2,9 @@
 
 このプラグインは、次の作品のスキルを取り込みます。どちらも MIT ライセンスです。ライセンスの全文を、下に写します。
 
-pstack の `bro`、`in-your-own-words`、`ketchup` は、原典のファイルをそのまま `skills/` に置き、frontmatter の1行だけを `user-invocable: false` にしています。原典と同じかどうかは `tests/skills.sh` で確かめます。
+pstack の `bro` と `in-your-own-words` は、原典のファイルをそのまま `skills/` に置き、frontmatter の1行だけを `user-invocable: false` にしています。原典と同じかどうかは `tests/skills.sh` で確かめます。
 
-pstack の `reframe`（`/うまくいえない` として使う）と、mattpocock/skills の `grilling`、`domain-modeling` は、案件まとめ係の役割（`prompts/role.md`）と食い違わないように、日本語で書き直しています。
+pstack の `ketchup` と `reframe`（`/うまくいえない` として使う）、mattpocock/skills の `grilling`、`domain-modeling` は、案件まとめ係の役割（`prompts/role.md`）と食い違わないように、日本語で書き直しています。
 
 ## pstack
 
