@@ -3,7 +3,7 @@
 repo=${0:a:h:h} n=${1:-100}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 mkdir -p $tmp/claude
-print -r -- "{\"root\":\"$tmp/cases\",\"settings\":\"$tmp/claude/settings.json\"}" > $tmp/anken.json
+print -r -- "{\"root\":\"$tmp/cases\",\"settings\":\"$tmp/claude/settings.json\",\"screenAccess\":true}" > $tmp/anken.json
 lost=0
 for i in {1..$n}; do
   rm -rf $tmp/cases; print -r -- '{"theme":"dark"}' > $tmp/claude/settings.json

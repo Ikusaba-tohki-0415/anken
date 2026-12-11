@@ -198,6 +198,28 @@ wait $stop
 [[ $(videos) == 請求書.mov ]] && ok "動画: $(videos)" || ng "動画: $(videos)"
 [[ -z $(leftovers) && $(recorders) == 0 ]] && ok 'raw も recording.json もロックも残らない' || ng "残っている: $(leftovers) 録画 $(recorders)"
 
+setup killed '動画にしている途中で stop が殺されても、もう一度 stop すると動画ができ、途中のファイルも残らない'
+anken record-start 請求書 >/dev/null
+raw=$(jq -r .raw $state/recording.json)
+sleep 2
+anken record-stop > $tmp/o1 & stop=$!
+av=
+for i in {1..400}; do av=$(pgrep -f "^/usr/bin/avconvert .*$state/recording-") && kill -STOP $av && break; av=; sleep 0.01; done
+if [[ -n $av ]]; then
+  kill -KILL $av $(ps -o ppid= -p $av)
+  wait $stop
+  : > ${raw%.mov}-1080.mov.sb-killed
+  [[ -e $raw && -e $state/recording.json && -z $(videos) ]] && ok '殺されたあと、raw と recording.json が残り、動画はまだない' || ng "殺されたあと: $(leftovers) / $(videos)"
+  out=$(anken record-stop)
+  [[ $out == *作業動画/請求書.mov ]] && ok "もう一度の stop: $out" || ng "もう一度の stop: $out"
+  len=$(seconds $root/ガイド/作業動画/請求書.mov)
+  (( len >= 1 )) && ok "再生できる（$len 秒）" || ng "再生できない: $len"
+  [[ -z $(leftovers) ]] && ok '途中のファイルも raw も recording.json も残らない' || ng "残っている: $(leftovers)"
+else
+  ng 'avconvert を止められなかった'
+  wait $stop
+fi
+
 setup foreign 'recording.json の pid が別の録画を指していたら、その録画は止めない'
 anken record-start 請求書 >/dev/null
 sleep 1

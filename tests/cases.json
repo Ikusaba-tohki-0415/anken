@@ -1945,5 +1945,89 @@
         "{root}": null
       }
     }
+  },
+  {
+    "name": "許可: 案件モードで record-stop を、Bash の timeout を付けて呼ぶ",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "\"{plugin}/bin/anken\" record-stop",
+        "timeout": 600000
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "setup: 画面収録の許可があれば、許可を求めない",
+    "args": [
+      "setup"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "config": {
+      "screenAccess": true
+    },
+    "expect": {
+      "stdout": "- 画面収録: 許可あり",
+      "after": {
+        "{root}/.anken-state/screen-request.json": null
+      }
+    }
+  },
+  {
+    "name": "setup: 画面収録の許可がなければ許可を求め、アプリを開き直すよう案内する",
+    "args": [
+      "setup"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "config": {
+      "screenAccess": false
+    },
+    "expect": {
+      "stdout": "Claude アプリを一度終了して開き直してください。",
+      "after": {
+        "{root}/.anken-state/screen-request.json": {
+          "requested": true
+        },
+        "{tmp}/claude/settings.json": {
+          "autoMemoryEnabled": false,
+          "enableArtifact": false
+        }
+      }
+    }
+  },
+  {
+    "name": "setup: 設定が済んでいても、画面収録の許可がなければ許可を求める",
+    "args": [
+      "setup"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "config": {
+      "screenAccess": false
+    },
+    "files": {
+      "{tmp}/claude/settings.json": "{\"autoMemoryEnabled\":false,\"enableArtifact\":false}"
+    },
+    "expect": {
+      "stdout": "Claude アプリを一度終了して開き直してください。",
+      "after": {
+        "{root}/.anken-state/screen-request.json": {
+          "requested": true
+        },
+        "{tmp}/claude/settings.json": "{\"autoMemoryEnabled\":false,\"enableArtifact\":false}"
+      }
+    }
   }
 ]
