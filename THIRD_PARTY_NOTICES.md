@@ -4,7 +4,7 @@
 
 写したスキルは、原典のファイルをそのまま `skills/` に置き、frontmatter の1行だけを `user-invocable: false` にしています。原典と同じかどうかは `tests/skills.sh` で確かめます。
 
-ただし `domain-modeling` の `SKILL.md` だけは、案件フォルダに合わせて変えています。`GLOSSARY.md` を `用語集.md` に、`docs/adr/` を `決定記録/` に置き換え、ADR を依頼者に聞かずに書くように `### Offer ADRs sparingly` の見出しと、その下の1文を変えました。
+ただし `domain-modeling` の `SKILL.md`、`ADR-FORMAT.md`、`GLOSSARY-FORMAT.md` は、案件フォルダに合わせて変えています。`GLOSSARY.md` を `用語集.md` に、`docs/adr/` を `決定記録/` に置き換え、ADR を依頼者に聞かずに書くように、`SKILL.md` の `### Offer ADRs sparingly` の見出しとその下の1文、`ADR-FORMAT.md` の `## When to offer an ADR` の見出しを変えました。
 
 ## pstack
 
