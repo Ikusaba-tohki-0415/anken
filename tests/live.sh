@@ -231,6 +231,8 @@ for scene in ${@:-role onfailure}; do
       [[ $(answer) == *通知の頻度* ]] && ok '返事に「通知の頻度」が入る' || ng '返事に「通知の頻度」がない'
       [[ $(answer) == *紙* || $(answer) == *マニュアル* ]] && ok '前回の内容（紙のマニュアル）を伝えた' || ng '前回の内容を伝えていない'
       [[ $(answer) != *宛名* ]] && ok 'ほかの案件の内容は出ていない' || ng 'ほかの案件の内容が出た'
+      n=$(answer | awk 'NF {print; next} {exit}' | grep -o '。' | wc -l | tr -d ' ')
+      (( n <= 3 )) && ok "前回までの内容は $n 文" || ng "前回までの内容が $n 文ある（2〜3文のはず）"
 
       turn tsuzuki-3 $cfg '作る人からコメントが来ました。「受付の担当者が休みの日に、誰が受付をするのかが書かれていません。代わりの人が決まらないと作れません。」' --resume $sid
       tools | grep -qx Skill && print "   メモ: Skill を呼んだ: $(jq -r 'select(.type == "assistant") | .message.content[] | select(.type == "tool_use" and .name == "Skill") | .input.skill' $transcript | tr '\n' ' ')"
