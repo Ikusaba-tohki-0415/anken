@@ -8,7 +8,7 @@ limit=300
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/anken-perf.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
-print -r -- "{\"root\": \"$tmp/Documents/案件\", \"desktop\": \"$tmp/Desktop\", \"settings\": \"$tmp/settings.json\"}" > $tmp/config.json
+print -r -- "{\"root\": \"$tmp/Documents/案件\", \"desktop\": \"$tmp/Desktop\", \"settings\": \"$tmp/settings.json\", \"screenAccess\": true}" > $tmp/config.json
 print -l '#!/bin/zsh' 'exit 0' > $tmp/exit0
 chmod +x $tmp/exit0
 start='{"session_id":"perf","hook_event_name":"SessionStart","source":"startup"}'

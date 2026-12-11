@@ -195,6 +195,51 @@
     }
   },
   {
+    "name": "許可: 案件を選ぶ前の案件モードで、プラグインの雛形を読む（確認の画面を出さない）",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":null}"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "{plugin}/templates/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "許可: 案件モードで、取り込んだスキルの参照するファイルを読む",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "{plugin}/skills/domain-modeling/GLOSSARY-FORMAT.md"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "通す: 案件モードでないとき、プラグインのファイルを読んでも何も返さない",
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "{plugin}/templates/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "pass"
+    }
+  },
+  {
     "name": "通す: 案件モードでないとき、置き場所の外に書く",
     "input": {
       "session_id": "s1",
@@ -1047,7 +1092,7 @@
     },
     "expect": {
       "decision": "deny",
-      "reason": "案件の名前は1〜40文字にしてください"
+      "reason": "名前は1〜40文字にしてください"
     }
   },
   {
@@ -1166,7 +1211,7 @@
     },
     "expect": {
       "decision": "deny",
-      "reason": "案件の名前は1〜40文字にしてください"
+      "reason": "名前は1〜40文字にしてください"
     }
   },
   {
@@ -1183,7 +1228,7 @@
     },
     "expect": {
       "decision": "deny",
-      "reason": "案件の名前は1〜40文字にしてください"
+      "reason": "名前は1〜40文字にしてください"
     }
   },
   {
@@ -1200,7 +1245,7 @@
     },
     "expect": {
       "decision": "deny",
-      "reason": "案件の名前は1〜40文字にしてください"
+      "reason": "名前は1〜40文字にしてください"
     }
   },
   {
@@ -1217,7 +1262,7 @@
     },
     "expect": {
       "decision": "deny",
-      "reason": "案件の名前は1〜40文字にしてください"
+      "reason": "名前は1〜40文字にしてください"
     }
   },
   {
@@ -1234,7 +1279,7 @@
     },
     "expect": {
       "decision": "deny",
-      "reason": "案件の名前は1〜40文字にしてください"
+      "reason": "名前は1〜40文字にしてください"
     }
   },
   {
@@ -1251,7 +1296,7 @@
     },
     "expect": {
       "decision": "deny",
-      "reason": "案件の名前は1〜40文字にしてください"
+      "reason": "名前は1〜40文字にしてください"
     }
   },
   {
@@ -1268,7 +1313,7 @@
     },
     "expect": {
       "decision": "deny",
-      "reason": "案件の名前は1〜40文字にしてください"
+      "reason": "名前は1〜40文字にしてください"
     }
   },
   {
@@ -1282,7 +1327,7 @@
     },
     "expect": {
       "decision": "deny",
-      "reason": "案件の名前は1〜40文字にしてください"
+      "reason": "名前は1〜40文字にしてください"
     }
   },
   {
@@ -1428,7 +1473,7 @@
     },
     "expect": {
       "exit": 1,
-      "stderr": "案件の名前は1〜40文字にしてください",
+      "stderr": "名前は1〜40文字にしてください",
       "after": {
         "{root}/.anken-state": null
       }
@@ -1531,7 +1576,7 @@
     },
     "expect": {
       "exit": 1,
-      "stderr": "案件の名前は1〜40文字にしてください",
+      "stderr": "名前は1〜40文字にしてください",
       "after": {
         "{root}/.anken-state": null
       }
@@ -1931,6 +1976,90 @@
       "after": {
         "{tmp}/claude/settings.json": null,
         "{root}": null
+      }
+    }
+  },
+  {
+    "name": "許可: 案件モードで record-stop を、Bash の timeout を付けて呼ぶ",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}",
+      "{root}/ガイド/": ""
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "\"{plugin}/bin/anken\" record-stop",
+        "timeout": 600000
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "setup: 画面収録の許可があれば、許可を求めない",
+    "args": [
+      "setup"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "config": {
+      "screenAccess": true
+    },
+    "expect": {
+      "stdout": "- 画面収録: 許可あり",
+      "after": {
+        "{root}/.anken-state/screen-request.json": null
+      }
+    }
+  },
+  {
+    "name": "setup: 画面収録の許可がなければ許可を求め、アプリを開き直すよう案内する",
+    "args": [
+      "setup"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "config": {
+      "screenAccess": false
+    },
+    "expect": {
+      "stdout": "Claude アプリを一度終了して開き直してください。",
+      "after": {
+        "{root}/.anken-state/screen-request.json": {
+          "requested": true
+        },
+        "{tmp}/claude/settings.json": {
+          "autoMemoryEnabled": false,
+          "enableArtifact": false
+        }
+      }
+    }
+  },
+  {
+    "name": "setup: 設定が済んでいても、画面収録の許可がなければ許可を求める",
+    "args": [
+      "setup"
+    ],
+    "env": {
+      "CLAUDE_CODE_SESSION_ID": "s1"
+    },
+    "config": {
+      "screenAccess": false
+    },
+    "files": {
+      "{tmp}/claude/settings.json": "{\"autoMemoryEnabled\":false,\"enableArtifact\":false}"
+    },
+    "expect": {
+      "stdout": "Claude アプリを一度終了して開き直してください。",
+      "after": {
+        "{root}/.anken-state/screen-request.json": {
+          "requested": true
+        },
+        "{tmp}/claude/settings.json": "{\"autoMemoryEnabled\":false,\"enableArtifact\":false}"
       }
     }
   }
