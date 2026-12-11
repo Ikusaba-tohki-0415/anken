@@ -1,50 +1,50 @@
-# ADR Format
+# 決定記録の書き方
 
-ADRs live in `docs/adr/` and use sequential numbering: `0001-slug.md`, `0002-slug.md`, etc.
+決定記録は、案件フォルダの `決定記録/` に、番号を付けて置きます。`0001-<決めたことの題>.md`、`0002-<決めたことの題>.md` のようにします。
 
-Create the `docs/adr/` directory lazily: only when the first ADR is needed.
+`決定記録/` は、最初の決定記録を書くときに作ります。
 
-## Template
+## 雛形
 
 ```md
-# {Short title of the decision}
+# {決めたことの短い題}
 
-{1-3 sentences: what's the context, what did we decide, and why.}
+{1〜3文。どんな事情で、何を決め、なぜそうしたか。}
 ```
 
-That's it. An ADR can be a single paragraph. The value is in recording *that* a decision was made and *why*, not in filling out sections.
+これだけです。決定記録は1段落でかまいません。大事なのは、決めたことと、その理由を残すことです。見出しを埋めることではありません。
 
-## Optional sections
+## 付けてもよい見出し
 
-Only include these when they add genuine value. Most ADRs won't need them.
+役に立つときだけ付けます。たいていの決定記録には要りません。
 
-- **Considered Options**: only when the rejected alternatives are worth remembering
-- **Consequences**: only when non-obvious downstream effects need to be called out
+- **考えたほかの案**: 選ばなかった案を覚えておく価値があるときだけ
+- **その結果起きること**: すぐには分からない影響を書いておきたいときだけ
 
-## When a decision changes
+## 決めたことが変わったとき
 
-The code says _what_ the app does, and stays the source of truth for it. An ADR adds _why_. When the code moves on from an ADR, write a new ADR for the new decision, list the old approach in its Considered Options ("we did this, and dropped it, because..."), and delete the old ADR. Git keeps it. Also delete any ADR that fails the bar below.
+新しい決定記録を書きます。「考えたほかの案」に、前のやり方と、それをやめた理由を書きます（「こうしていたが、〜のためにやめた」）。前の決定記録の最後には、「<新しい決定記録のファイル名> で変わりました」と1行書き足します。
 
-## Numbering
+## 番号
 
-Scan `docs/adr/` for the highest existing number and increment by one.
+`決定記録/` の中でいちばん大きい番号に、1を足します。
 
-## When to offer an ADR
+## 書くとき
 
-All three of these must be true:
+次の3つがすべてそろったときです。
 
-1. **Hard to reverse**: the cost of changing your mind later is meaningful
-2. **Surprising without context**: a future reader will look at the code and wonder "why on earth did they do it this way?"
-3. **The result of a real trade-off**: there were genuine alternatives and you picked one for specific reasons
+1. **あとから変えにくい**: 考えを変えたときの手間が大きい
+2. **事情を知らないと驚く**: あとで読んだ人が「どうしてこんなやり方にしたのだろう」と思う
+3. **本当に選んだ**: ほかの案があり、理由があって1つを選んだ
 
-If a decision is easy to reverse, skip it: you'll just reverse it. If it's not surprising, nobody will wonder why. If there was no real alternative, there's nothing to record beyond "we did the obvious thing."
+簡単に戻せることなら、書きません。戻せばすむからです。驚くことでなければ、誰も理由を知りたがりません。ほかの案がなかったなら、「当たり前のことをした」以上に残すことはありません。
 
-### What qualifies
+### 書くものの例
 
-- **Architectural shape.** "We're using a monorepo." "The write model is event-sourced, the read model is projected into Postgres."
-- **Integration patterns between contexts.** "Ordering and Billing communicate via domain events, not synchronous HTTP."
-- **Technology choices that carry lock-in.** Database, message bus, auth provider, deployment target. Not every library: just the ones that would take a quarter to swap out.
-- **Boundary and scope decisions.** "Customer data is owned by the Customer context; other contexts reference it by ID only." The explicit no-s are as valuable as the yes-s.
-- **Deliberate deviations from the obvious path.** "We're using manual SQL instead of an ORM because X." Anything where a reasonable reader would assume the opposite. These stop the next engineer from "fixing" something that was deliberate.
-- **Constraints not visible in the code.** "We can't use AWS because of compliance requirements." "Response times must be under 200ms because of the partner API contract."
-- **Rejected alternatives when the rejection is non-obvious.** If you considered GraphQL and picked REST for subtle reasons, record it; otherwise someone will suggest GraphQL again in six months.
+- **全体の形**: 「受付と請求は、別々の担当が受け持つ。」
+- **ほかの仕組みやサービスとのつなぎ方**: 「注文は、今使っている販売サイトから毎朝取り込む。」
+- **あとから替えにくい道具やサービス**: 「顧客の情報は、今の Excel をやめて、新しい仕組みに移す。」すべての道具ではなく、替えるのに何か月もかかるものだけです。
+- **やること、やらないことの線引き**: 「スマホからは使わない。」やらないと決めたことも、やると決めたことと同じくらい大事です。
+- **ふつうとは違うやり方**: 「請求書は、その都度ではなく月末にまとめて出す。取引先の希望のため。」読んだ人が逆だと思いそうなことです。あとから誰かが「直して」しまうのを防ぎます。
+- **文書や画面からは見えない制約**: 「取引先の決まりで、データは国内に置く。」
+- **理由が分かりにくい、選ばなかった案**: ほかの案を考えて、分かりにくい理由でやめたときは書きます。書かないと、半年後に同じ案がまた出てきます。
