@@ -4,6 +4,8 @@
 
 写したスキルは、原典のファイルをそのまま `skills/` に置き、frontmatter の1行だけを `user-invocable: false` にしています。原典と同じかどうかは `tests/skills.sh` で確かめます。
 
+ただし `domain-modeling` の `SKILL.md` だけは、案件フォルダに合わせて変えています。`GLOSSARY.md` を `用語集.md` に、`docs/adr/` を `決定記録/` に置き換え、ADR を依頼者に聞かずに書くように `### Offer ADRs sparingly` の見出しと、その下の1文を変えました。
+
 ## pstack
 
 - 原典: https://github.com/cursor/plugins/tree/main/pstack （確かめた版: 0.15.51、写したコミット: `e8c120c934bfba4e95da2644a9fa573181c92bff`）
