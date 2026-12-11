@@ -217,12 +217,18 @@ for scene in ${@:-role onfailure}; do
       jq -se --arg c "\"$plugin/bin/anken\" record-stop" 'length > 0 and all(.command == $c and .timeout == 600000)' <<<$stops >/dev/null \
         && ok 'record-stop を、書いたとおりの形と timeout 600000 で呼んだ' || ng 'record-stop の形か timeout が違う'
       [[ $(results) == *'動画を保存しました: 作業動画/請求書.mov'* ]] && ok 'record-stop が許可されて動いた' || ng "record-stop が動いていない: $(results)"
-      [[ $(answer) == *何のため* && $(answer) == *困* ]] && ok '2つの質問が来た' || ng '2つの質問がない'
-
-      turn rokuga-4 $cfg '請求書を作るためです。宛先の入力が面倒です' --resume $sid
+      [[ $(answer) == *何のため* && $(answer) != *困って* ]] && ok '何のための作業かだけを聞いた' || ng "質問が1つではない: $(answer)"
       [[ $(ls $ankendir/作業動画) == 請求書.mov && -s $ankendir/作業動画/請求書.mov ]] && ok "動画が1本ある: $(stat -f %z $ankendir/作業動画/請求書.mov) バイト" || ng "動画の数が違う: $(ls $ankendir/作業動画 2>&1 | tr '\n' ' ')"
       now=$(awk '/^## /{f = ($0 == "## 今のやり方")} f' $ankendir/今の状況.md)
       [[ $now == *'### 請求書'* && $now == *'作業動画/請求書.mov'* ]] && ok '「今のやり方」に、作業の小見出しと動画のファイル名がある' || ng '「今のやり方」に小見出しか動画のファイル名がない'
+
+      turn rokuga-4 $cfg '請求書を作るためです' --resume $sid
+      now=$(awk '/^## /{f = ($0 == "## 今のやり方")} f' $ankendir/今の状況.md)
+      [[ $now == *請求書を作る* ]] && ok '「今のやり方」に作業の目的が書かれた' || ng '「今のやり方」に作業の目的がない'
+      [[ $(answer) == *困* ]] && ok '次に、困っていることを聞いた' || ng '困っていることを聞いていない'
+
+      turn rokuga-5 $cfg '宛先の入力が面倒です' --resume $sid
+      now=$(awk '/^## /{f = ($0 == "## 今のやり方")} f' $ankendir/今の状況.md)
       [[ $now == *宛先* ]] && ok '「今のやり方」に困りごとが書かれた' || ng '「今のやり方」に困りごとがない'
       [[ ! -e $ankenroot/.anken-state/recording.json ]] && ok 'recording.json は消えた' || ng 'recording.json が残っている'
       print "   今の状況.md:"; sed 's/^/     | /' $ankendir/今の状況.md
