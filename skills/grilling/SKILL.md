@@ -1,25 +1,31 @@
 ---
 name: grilling
-description: 依頼者の考えや計画を、質問を重ねて深く聞き取ります。聞き取りで次の質問を選ぶときに使います。
+description: Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.
 user-invocable: false
 ---
 
-依頼者と同じ理解にたどり着くまで、質問を重ねます。聞くことは**決めることの木**として考えます。1つ決まると、その先に、次に決めることが枝分かれします。
+Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
 
-**前線**は、前提がもう決まっている「決めること」の集まりです。まだ聞いていない答えを当て推量せずに、今すぐ聞ける質問です。前線から、いちばん先に決めたほうがよいものを1つ選んで聞き、推奨の答えを添えます。答えを待ってから、次の質問に進みます。
+Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask _now_ without guessing at answers you haven't heard yet. Ask the whole frontier in one round: number each question and give your recommended answer. Then wait for the user's answers before the next round.
 
-質問は、次の形で書きます。
+Format a round like so:
 
 ```
-❓ **<質問の題>**: <質問の中身。選択肢を挙げてもよい>
+❓ **Q1** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
 
-➡️ <推奨の答え>
+➡️ <your recommended answer>
+
+---
+
+❓ **Q2** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
+
+➡️ <your recommended answer>
 ```
 
-「はい」と答えれば推奨の答えを選んだことになるように、質問の言い方を整えます。
+Word each question so "yes" accepts your recommended answer.
 
-答えをもらうたびに、木が変わります。決まったことの先にある質問が聞けるようになります。前線を考え直し、次の1問を選びます。
+Each round the user answers reshapes the tree: settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another question still open in this round belongs to a _later_ round, not this one.
 
-**事実**を調べるのは、あなたの仕事です。依頼者の仕事ではありません。案件の文書やファイルなど、自分で調べられることは自分で調べ、依頼者には聞きません。**決めること**は依頼者のものです。1つずつ聞いて、答えを待ちます。
+Finding _facts_ is your job, never the user's. When a frontier question needs a fact from the environment (filesystem, tools, etc.), dispatch a sub-agent with a fresh context window to find it; don't ask the user for anything you could look up yourself. Don't block on it: a running exploration is an unsettled prerequisite, so only the questions downstream of it wait for the sub-agent to report; ask the rest of the frontier now. The _decisions_ are the user's: put each to them and wait.
 
-前線が空になったら、聞き取りは終わりです。木の枝をすべて回り、黙って決めつけたことが残っていない状態です。
+The session is done when the frontier is empty: every branch of the design tree visited, nothing left silently assumed. Do not act on it until the user confirms you have reached a shared understanding.

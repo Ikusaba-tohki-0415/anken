@@ -1,57 +1,75 @@
 ---
 name: domain-modeling
-description: 案件の言葉と決めたことを整えます。言葉の意味を決めるとき、用語集.md を書くとき、決定記録を書くときに使います。
+description: Build and sharpen a project's domain model. Use when discussing codebase terminology, writing or editing a GLOSSARY.md, or recording or editing an ADR.
 user-invocable: false
 ---
 
-# 言葉と決めたことを整える
+# Domain Modeling
 
-聞き取りのあいだ、案件の言葉をはっきりさせ、決まったことをその場で書き留めます。言葉を問い直し、きわどい場面を考えて確かめ、用語集と決定記録に書きます。（言葉を確かめるために `用語集.md` を読むだけなら、このスキルは要りません。言葉や決めたことを変えるときに使います。）
+Actively build and sharpen the project's domain model as you design. This is the *active* discipline: challenging terms, inventing edge-case scenarios, and writing the glossary and decisions down the moment they crystallise. (Merely *reading* `GLOSSARY.md` for vocabulary is not this skill: that's a one-line habit any skill can do. This skill is for when you're changing the model, not just consuming it.)
 
-## 置き場所
+## File structure
 
-どちらも案件フォルダの中に置きます。
+Most repos have a single context:
 
 ```
-<案件名>/
-├── 用語集.md
-└── 決定記録/
-    ├── 0001-<決めたことの題>.md
-    └── 0002-<決めたことの題>.md
+/
+├── GLOSSARY.md
+├── docs/
+│   └── adr/
+│       ├── 0001-event-sourced-orders.md
+│       └── 0002-postgres-for-write-model.md
+└── src/
 ```
 
-`用語集.md` は、案件を始めたときからあります。`決定記録/` は、最初の決定記録を書くときに作ります。
+If a `GLOSSARY-MAP.md` exists at the root, the repo has multiple contexts. The map points to where each one lives:
 
-## 聞き取りのあいだ
+```
+/
+├── GLOSSARY-MAP.md
+├── docs/
+│   └── adr/                          ← system-wide decisions
+├── src/
+│   ├── ordering/
+│   │   ├── GLOSSARY.md
+│   │   └── docs/adr/                 ← context-specific decisions
+│   └── billing/
+│       ├── GLOSSARY.md
+│       └── docs/adr/
+```
 
-### 用語集と食い違う言葉
+Create files lazily: only when you have something to write. If no `GLOSSARY.md` exists, create one when the first term is resolved. If no `docs/adr/` exists, create it when the first ADR is needed.
 
-依頼者の言葉が `用語集.md` の言葉と食い違うときは、すぐに伝えます。「用語集では『締め日』を月末としていますが、今のお話では20日のことのようです。どちらですか。」
+## During the session
 
-### あいまいな言葉
+### Challenge against the glossary
 
-あいまいな言葉や、いくつもの意味に取れる言葉が出たら、はっきりした言葉を1つ提案します。「『お客さん』は、注文してくる会社のことですか、それとも会社の担当の方ですか。」
+When the user uses a term that conflicts with the existing language in `GLOSSARY.md`, call it out immediately. "Your glossary defines 'cancellation' as X, but you seem to mean Y. Which is it?"
 
-### 具体的な場面で確かめる
+### Sharpen fuzzy language
 
-言葉どうしの関係が話に出たら、具体的な場面を考えて確かめます。境目がはっきりしない場面をこちらから出し、依頼者に言葉の境目を決めてもらいます。
+When the user uses vague or overloaded terms, propose a precise canonical term. "You're saying 'account': do you mean the Customer or the User? Those are different things."
 
-### 案件の文書や資料と照らし合わせる
+### Discuss concrete scenarios
 
-依頼者が今の動き方を話したら、案件の文書と、案件フォルダにある資料（依頼者が置いたファイルなど）がそれと合っているかを確かめます。`今の状況.md` や `理想.md` に書いたこと、または資料の中身と食い違うときは、伝えます。「今の状況には、請求書は月末にまとめて出すと書きました。今のお話では、その都度出すようです。どちらが正しいですか。」
+When domain relationships are being discussed, stress-test them with specific scenarios. Invent scenarios that probe edge cases and force the user to be precise about the boundaries between concepts.
 
-### 用語集.md はその場で書く
+### Cross-reference with code
 
-言葉の意味が決まったら、その場で `用語集.md` に書きます。あとでまとめて書きません。書き方は [GLOSSARY-FORMAT.md](./GLOSSARY-FORMAT.md) のとおりです。
+When the user states how something works, check whether the code agrees. If you find a contradiction, surface it: "Your code cancels entire Orders, but you just said partial cancellation is possible. Which is right?"
 
-`用語集.md` には、言葉の意味だけを書きます。やり方や、決めたことは書きません。
+### Update GLOSSARY.md inline
 
-### 決定記録は、聞かずに書く
+When a term is resolved, update `GLOSSARY.md` right there. Don't batch these up: capture them as they happen. Use the format in [GLOSSARY-FORMAT.md](./GLOSSARY-FORMAT.md).
 
-次の3つがすべてそろったときだけ、決定記録を書きます。書くかどうかを依頼者には聞きません。
+`GLOSSARY.md` should be totally devoid of implementation details. Do not treat `GLOSSARY.md` as a spec, a scratch pad, or a repository for implementation decisions. It is a glossary and nothing else.
 
-1. **あとから変えにくい**: 考えを変えたときの手間が大きい
-2. **事情を知らないと驚く**: あとで読んだ人が「なぜこうしたのだろう」と思う
-3. **本当に選んだ**: ほかの案があり、理由があって1つを選んだ
+### Offer ADRs sparingly
 
-1つでも欠けていたら、書きません。書き方は [ADR-FORMAT.md](./ADR-FORMAT.md) のとおりです。
+Only offer to create an ADR when all three are true:
+
+1. **Hard to reverse**: the cost of changing your mind later is meaningful
+2. **Surprising without context**: a future reader will wonder "why did they do it this way?"
+3. **The result of a real trade-off**: there were genuine alternatives and you picked one for specific reasons
+
+If any of the three is missing, skip the ADR. Use the format in [ADR-FORMAT.md](./ADR-FORMAT.md).
