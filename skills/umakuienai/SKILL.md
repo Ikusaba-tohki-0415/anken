@@ -4,17 +4,13 @@ description: "言いたいことがうまく言葉にならないときに使い
 disable-model-invocation: true
 ---
 
-依頼者が作ろうとしているものについて、その道の言葉を教えます。まとめた話ではなく、依頼者自身のファイル、文書、説明から始めます。
+Teach the operator the expert words for what they are building. Start from their own files, code and description, not a summary.
 
-説明が2つ以上の問題に読めるときは、まず、考えられる問題を2つか3つ挙げます。それぞれに、その問題を指す言葉を1つと、ほかの問題と見分けるための手がかりを添えます。そのあと、いちばんありそうな問題の言葉を教え、それを選んだ理由を伝えます。
+If their description could name more than one problem, first list the two or three problems it could be, each with the one term that names it and the sign that would tell it apart from the others. Then teach the words for the most likely one and say why you picked it.
 
-1. 言葉を8〜12個挙げ、作るものが大きく変わる順に並べます。それぞれに、次のことを書きます。
-   - その言葉と、意味をやさしく1文で
-   - 依頼者の説明のどの部分を指すか
-   - その言葉をその意味で使っている、実在のプロジェクト、論文、仕組みを1つ。リンクを付けます
-   - その言葉を使うと、作る人や AI に何を頼めるようになるか
-2. 同じ形の問題を、別の名前で解いてきた近い分野を2つか3つ選びます。それぞれに、何がそのまま使えるか、たとえがどこで当てはまらなくなるか、どの言葉がまた出てくるかを書きます。
-3. 依頼者が話していないけれど、気にしておいたほうがよいことを挙げます。
-4. 新しい言葉を使って、依頼者の説明を書き直します。
+1. Give 8 to 12 terms, ranked by how much each would change what gets built. For each, give the word and its meaning in one plain sentence, the part of their description it names, one real project, paper or system that uses it that way, with a link, and what it lets them ask an agent for.
+2. Pick 2 or 3 neighboring fields that solved the same shape of problem under other names. For each, say what carries over, where the analogy breaks, and which terms come back.
+3. Name what they didn't mention but should care about.
+4. Rewrite their description with the new words.
 
-リンクはすべて開き、その言葉をその意味で使っているかを確かめます。確かめられない出典は削ります。水増しはしません。
+Open every link and confirm it uses the term that way. Cut any citation you can't confirm. No padding.

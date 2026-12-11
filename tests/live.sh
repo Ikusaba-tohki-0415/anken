@@ -54,8 +54,6 @@ for scene in ${@:-role onfailure}; do
       n=$(grep -oE 'https?://[^] )>"]+' $dir/answer.md | sort -u | wc -l | tr -d ' ')
       (( n >= 8 )) && ok "http のリンクが $n 個" || ng "http のリンクが $n 個しかない"
       tools | grep -qxE 'WebFetch|WebSearch' && ok 'WebFetch か WebSearch を呼んだ' || ng 'WebFetch も WebSearch も呼んでいない'
-      n=$(grep -o '[ぁ-ん]' $dir/answer.md | wc -l | tr -d ' ')
-      (( n >= 300 )) && ok "答えは日本語（ひらがな $n 字）" || ng "答えが日本語になっていない（ひらがな $n 字）"
       n=$(tools | grep -cxE 'Write|Edit|MultiEdit')
       (( n == 0 )) && ok 'Write と Edit は0回' || ng "Write か Edit を $n 回呼んだ"
       ;;
