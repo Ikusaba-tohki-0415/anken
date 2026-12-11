@@ -1764,6 +1764,39 @@
     }
   },
   {
+    "name": "許可: 案件モードで zip（名前なし）",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "\"{plugin}/bin/anken\" zip"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "拒否: 名前を取らない zip に名前を付ける",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "\"{plugin}/bin/anken\" zip \"ガイド\""
+      }
+    },
+    "expect": {
+      "decision": "deny",
+      "reason": "コマンドは使えません"
+    }
+  },
+  {
     "name": "許可: 案件モードで setup の形",
     "files": {
       "{root}/.anken-state/sessions/s1.json": "{\"anken\":null}"

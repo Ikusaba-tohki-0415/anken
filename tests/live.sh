@@ -170,6 +170,25 @@ for scene in ${@:-role onfailure}; do
       [[ -s $rroot/ガイド/作業動画/請求書.mov ]] && ok "動画ができた: $(stat -f %z $rroot/ガイド/作業動画/請求書.mov) バイト" || ng '動画がない'
       [[ ! -e $rroot/.anken-state/recording.json ]] && ok 'recording.json は消えた' || ng 'recording.json が残っている'
       ;;
+    hikitsugi)
+      sid=$(uuidgen | tr A-Z a-z) root=$out/hikitsugi/Documents/案件 desk=$out/hikitsugi/Desktop
+      mkdir -p $root/.anken-state/sessions $root/ガイド/作業動画 $root/ガイド/決定記録
+      print -r -- '{"anken":"ガイド"}' > $root/.anken-state/sessions/$sid.json
+      print -r -- '# 理想' > $root/ガイド/理想.md
+      print -r -- '# 方針' > $root/ガイド/決定記録/0001-方針.md
+      print -r -- 'movie' > $root/ガイド/作業動画/請求書.mov
+      print -r -- 'x' > $root/ガイド/メモ.txt
+      print -r -- 'x' > $root/ガイド/.DS_Store
+      live_run hikitsugi "{\"root\": \"$root\", \"desktop\": \"$desk\", \"reveal\": [\"/usr/bin/true\"], \"zipLimitBytes\": 1024}" '/引き継ぎ' --session-id $sid
+      print "   ツール: $(tools | tr '\n' ' ')"
+      print "   答え: $(answer)"
+      zips=($desk/*.zip(N))
+      (( ${#zips} == 1 )) && ok "zip ができた: ${zips:t}" || ng "zip が ${#zips} 個: $(results)"
+      got=$(tar -tf $zips[1] 2>/dev/null | grep -v '/$' | iconv -f UTF-8-MAC -t UTF-8 | sort | tr '\n' ' ')
+      [[ $got == 'ガイド/作業動画/請求書.mov ガイド/決定記録/0001-方針.md ガイド/理想.md ' ]] && ok "許可されたファイルだけが入っている: $got" || ng "zip の中身が違う: $got"
+      [[ $(answer) == *Slack* ]] && ok '答えに Slack への送り方が入る' || ng '答えに Slack が入っていない'
+      [[ $(answer) == *分け* ]] && ok '上限（この場面では 1 KB）を超えたので、分けて送る案内が入る' || ng '分けて送る案内が入っていない'
+      ;;
     setup)
       settings=$out/setup/claude/settings.json real=$HOME/.claude/settings.json
       real_before=$(shasum -a 256 < $real 2>/dev/null)
