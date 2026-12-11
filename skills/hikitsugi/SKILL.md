@@ -12,7 +12,7 @@ disable-model-invocation: true
    "${CLAUDE_PLUGIN_ROOT}/bin/anken" zip
    ```
 
-2. 成功したら、出力をもとに、依頼者に次のことを短く伝えてください。
+2. 成功したら、出力をもとに、依頼者に次のことを伝えてください。
    - デスクトップに zip ができ、Finder でその zip が選ばれていること。zip の名前も添える。
    - zip の大きさと、入れたファイル。
    - その zip を、Slack の受け手とのやりとりの画面にドラッグして送ること。
