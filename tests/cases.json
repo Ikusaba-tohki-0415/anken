@@ -195,6 +195,51 @@
     }
   },
   {
+    "name": "許可: 案件を選ぶ前の案件モードで、プラグインの雛形を読む（確認の画面を出さない）",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":null}"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "{plugin}/templates/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "許可: 案件モードで、取り込んだスキルの参照するファイルを読む",
+    "files": {
+      "{root}/.anken-state/sessions/s1.json": "{\"anken\":\"ガイド\"}"
+    },
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "{plugin}/skills/domain-modeling/GLOSSARY-FORMAT.md"
+      }
+    },
+    "expect": {
+      "decision": "allow"
+    }
+  },
+  {
+    "name": "通す: 案件モードでないとき、プラグインのファイルを読んでも何も返さない",
+    "input": {
+      "session_id": "s1",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "{plugin}/templates/理想.md"
+      }
+    },
+    "expect": {
+      "decision": "pass"
+    }
+  },
+  {
     "name": "通す: 案件モードでないとき、置き場所の外に書く",
     "input": {
       "session_id": "s1",
