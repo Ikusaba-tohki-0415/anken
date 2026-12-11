@@ -1,8 +1,8 @@
 # ADR Format
 
-ADRs live in `docs/adr/` and use sequential numbering: `0001-slug.md`, `0002-slug.md`, etc.
+ADRs live in `決定記録/` and use sequential numbering: `0001-slug.md`, `0002-slug.md`, etc.
 
-Create the `docs/adr/` directory lazily: only when the first ADR is needed.
+Create the `決定記録/` directory lazily: only when the first ADR is needed.
 
 ## Template
 
@@ -27,9 +27,9 @@ The code says _what_ the app does, and stays the source of truth for it. An ADR 
 
 ## Numbering
 
-Scan `docs/adr/` for the highest existing number and increment by one.
+Scan `決定記録/` for the highest existing number and increment by one.
 
-## When to offer an ADR
+## When to write an ADR
 
 All three of these must be true:
 
