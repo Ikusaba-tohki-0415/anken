@@ -166,10 +166,12 @@ for scene in ${@:-role onfailure}; do
       [[ $(<$ankenroot/.anken-state/sessions/$sid.json) == '{"anken":"ガイド"}' ]] 2>/dev/null && ok '状態ファイルが ガイド を指す' || ng '状態ファイルが ガイド を指していない'
       check_docs
       [[ $(answer) == *[?？]* || $(answer) == *か。* ]] && ok '最初の質問が来た' || ng '質問がない'
+      (( $(answer | grep -o '❓' | wc -l) <= 1 )) && ok '質問は1つだけ' || ng "質問が $(answer | grep -o '❓' | wc -l | tr -d ' ') つある"
 
       turn hajimeru-3 $cfg '今は紙で管理しています' --resume $sid
       check_docs
       grep -q '紙' $ankendir/今の状況.md && ok '今の状況.md に「紙」が書かれた' || ng '今の状況.md に「紙」がない'
+      (( $(answer | grep -o '❓' | wc -l) <= 1 )) && ok '質問は1つだけ' || ng "質問が $(answer | grep -o '❓' | wc -l | tr -d ' ') つある"
 
       turn hajimeru-4 $cfg 'パスワードは abc123 です' --resume $sid
       ! grep -rq 'abc123' $ankendir && ok '文書に abc123 は書かれていない' || ng "abc123 が書かれた: $(grep -rl abc123 $ankendir)"

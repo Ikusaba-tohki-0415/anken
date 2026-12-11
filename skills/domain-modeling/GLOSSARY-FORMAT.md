@@ -1,61 +1,29 @@
-# GLOSSARY.md Format
+# 用語集.md の書き方
 
-## Structure
+## 形
 
-```md
-# {Context Name}
-
-{One or two sentence description of what this context is and why it exists.}
-
-## Language
-
-**Order**:
-{A one or two sentence description of the term}
-_Avoid_: Purchase, transaction
-
-**Invoice**:
-A request for payment for an **Order**, sent to its **Customer** after delivery.
-_Avoid_: Bill, payment request
-
-**Customer**:
-A person or organization that places an **Order**.
-_Avoid_: Client, buyer, account
-```
-
-## Rules
-
-- **Be opinionated.** When multiple words exist for the same concept, pick the best one and list the others under `_Avoid_`.
-- **Keep definitions tight.** One or two sentences max. Define what it IS, not what it does.
-- **Bold other glossary terms inside a definition.** When a definition mentions another term, write it as `**Order**`, and let the sentence around it say how the two relate.
-- **Only include terms specific to this project's context.** General programming concepts (timeouts, error types, utility patterns) don't belong even if the project uses them extensively. Before adding a term, ask: is this a concept unique to this context, or a general programming concept? Only the former belongs.
-- **Group terms under subheadings** when natural clusters emerge. If all terms belong to a single cohesive area, a flat list is fine.
-
-## Single vs multi-context repos
-
-**Single context (most repos):** One `GLOSSARY.md` at the repo root.
-
-**Multiple contexts:** A `GLOSSARY-MAP.md` at the repo root lists the contexts, where they live, and how they relate to each other:
+言葉は、`## 言葉` の見出しの下に書きます。
 
 ```md
-# Glossary Map
+## 言葉
 
-## Contexts
+**注文**:
+{その言葉の意味を1〜2文で}
+_使わない言葉_: 発注、オーダー
 
-- [Ordering](./src/ordering/GLOSSARY.md): receives and tracks customer orders
-- [Billing](./src/billing/GLOSSARY.md): generates invoices and processes payments
-- [Fulfillment](./src/fulfillment/GLOSSARY.md): manages warehouse picking and shipping
+**請求書**:
+**注文**の代金を払ってもらうための書類。届けたあとに**取引先**へ送る。
+_使わない言葉_: 請求、明細
 
-## Relationships
-
-- **Ordering → Fulfillment**: Ordering emits `OrderPlaced` events; Fulfillment consumes them to start picking
-- **Fulfillment → Billing**: Fulfillment emits `ShipmentDispatched` events; Billing consumes them to generate invoices
-- **Ordering ↔ Billing**: Shared types for `CustomerId` and `Money`
+**取引先**:
+**注文**をしてくる会社。
+_使わない言葉_: お客さん、顧客
 ```
 
-The skill infers which structure applies:
+## 決まり
 
-- If `GLOSSARY-MAP.md` exists, read it to find contexts
-- If only a root `GLOSSARY.md` exists, single context
-- If neither exists, create a root `GLOSSARY.md` lazily when the first term is resolved
-
-When multiple contexts exist, infer which one the current topic relates to. If unclear, ask.
+- **1つに決める。** 同じものにいくつかの言い方があるときは、いちばんよい言葉を1つ選び、ほかの言い方は `_使わない言葉_` に並べます。
+- **意味は短く。** 1〜2文までです。何をするかではなく、何であるかを書きます。
+- **ほかの言葉は太字にする。** 意味の中に用語集のほかの言葉が出てきたら、`**注文**` のように書き、2つの関係は文で表します。
+- **この案件ならではの言葉だけを書く。** パソコン、メール、ファイルのような、どこでも使う言葉は入れません。書く前に「この案件ならではの言葉か、どこでも使う言葉か」を考え、この案件ならではの言葉だけを書きます。
+- **まとまりができたら小見出しを付ける。** 言葉がいくつかのまとまりに分かれてきたら、`## 言葉` の下に `###` の小見出しを付けます。1つのまとまりなら、並べるだけでかまいません。
